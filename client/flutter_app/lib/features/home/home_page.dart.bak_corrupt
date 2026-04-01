@@ -1,0 +1,4989 @@
+﻿import 'dart:math' as math;
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/network/api_client.dart';
+import 'tools/collaboration_flow_tool.dart';
+import 'theme_styles/home_theme_registry.dart';
+import 'theme_styles/home_theme_style.dart';
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  String status = '鍔犺浇涓?..';
+  bool _sidebarCollapsed = false;
+  int _selectedMenu = 0;
+  int _selectedConversation = 0;
+  final TextEditingController _chatInputController = TextEditingController();
+  final ScrollController _chatScrollController = ScrollController();
+  final GlobalKey<FormState> _settingsFormKey = GlobalKey<FormState>();
+  final TextEditingController _nicknameController = TextEditingController(
+    text: '杩愯惀鍚屽',
+  );
+  final TextEditingController _emailController = TextEditingController(
+    text: 'ops@aide.local',
+  );
+  final TextEditingController _currentPasswordController =
+      TextEditingController();
+  final TextEditingController _newPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
+  final List<_PendingAttachment> _pendingAttachments = <_PendingAttachment>[];
+  final GlobalKey _avatarAnchorKey = GlobalKey();
+  late final List<_MockSession> _sessionItems;
+  late final List<_TaskItem> _taskItems;
+  late final List<_ModelVendor> _modelVendorItems;
+  Uint8List? _settingsAvatarBytes;
+  bool _savingSettings = false;
+  bool _showCurrentPassword = false;
+  bool _showNewPassword = false;
+  bool _showConfirmPassword = false;
+  HomeThemeStyle _currentTheme = homeThemeStyles.first;
+  static const Map<String, List<String>> _providerModels =
+      <String, List<String>>{
+    'OpenAI': <String>['gpt-5.4', 'gpt-5.4-mini', 'o4-mini'],
+    'Claude': <String>['claude-3.7-sonnet', 'claude-3.5-haiku'],
+    'Gemini': <String>['gemini-3.1-pro', 'gemini-3.1-flash'],
+    'Grok': <String>['grok-4.1-thinking', 'grok-imagine-1.0'],
+    'DeepSeek': <String>['deepseek-v3', 'deepseek-r1'],
+    'Qwen': <String>['qwen-max', 'qwen-plus'],
+  };
+
+  static const List<_ModelVendor> _modelVendors = <_ModelVendor>[
+    _ModelVendor(
+      rank: 1,
+      logoText: 'OA',
+      name: 'OpenAI',
+      status: _ModelAccessStatus.connected,
+    ),
+    _ModelVendor(
+      rank: 2,
+      logoText: 'DS',
+      name: 'DeepSeek',
+      status: _ModelAccessStatus.connected,
+    ),
+    _ModelVendor(
+      rank: 3,
+      logoText: 'AN',
+      name: 'Anthropic',
+      status: _ModelAccessStatus.connected,
+    ),
+    _ModelVendor(
+      rank: 4,
+      logoText: 'GG',
+      name: 'Google Gemini',
+      status: _ModelAccessStatus.connected,
+    ),
+    _ModelVendor(
+      rank: 5,
+      logoText: 'QW',
+      name: 'Qwen (\u901a\u4e49\u5343\u95ee)',
+      status: _ModelAccessStatus.connected,
+    ),
+    _ModelVendor(
+      rank: 6,
+      logoText: 'ZS',
+      name: 'Zhipu GLM',
+      status: _ModelAccessStatus.connected,
+    ),
+    _ModelVendor(
+      rank: 7,
+      logoText: 'M1',
+      name: 'MiniMax',
+      status: _ModelAccessStatus.connected,
+    ),
+    _ModelVendor(
+      rank: 8,
+      logoText: 'BY',
+      name: 'Doubao (\u8c46\u5305)',
+      status: _ModelAccessStatus.planned,
+    ),
+    _ModelVendor(
+      rank: 9,
+      logoText: 'ER',
+      name: 'ERNIE (\u6587\u5fc3\u4e00\u8a00)',
+      status: _ModelAccessStatus.planned,
+    ),
+    _ModelVendor(
+      rank: 10,
+      logoText: 'ME',
+      name: 'Meta Llama',
+      status: _ModelAccessStatus.planned,
+    ),
+    _ModelVendor(
+      rank: 11,
+      logoText: 'MS',
+      name: 'Mistral',
+      status: _ModelAccessStatus.planned,
+    ),
+    _ModelVendor(
+      rank: 12,
+      logoText: 'X',
+      name: 'xAI Grok',
+      status: _ModelAccessStatus.disconnected,
+    ),
+  ];
+
+  static const List<_MenuItem> _menus = <_MenuItem>[
+    _MenuItem(icon: Icons.dashboard_rounded, title: '浠〃鐩?'),
+    _MenuItem(icon: Icons.chat_bubble_outline_rounded, title: '鑱婂ぉ'),
+    _MenuItem(icon: Icons.work_outline_rounded, title: '宸ヤ綔鍙?'),
+    _MenuItem(icon: Icons.task_alt_rounded, title: '浠诲姟'),
+    _MenuItem(icon: Icons.memory_rounded, title: '妯″瀷'),
+    _MenuItem(icon: Icons.settings_rounded, title: '閰嶇疆'),
+  ];
+
+  static const List<_ShareItem> _providerShares = <_ShareItem>[
+    _ShareItem('OpenAI', 6800),
+    _ShareItem('Claude', 2400),
+    _ShareItem('Gemini', 1900),
+    _ShareItem('Grok', 1600),
+    _ShareItem('DeepSeek', 1200),
+    _ShareItem('Qwen', 900),
+  ];
+
+  static const List<_ShareItem> _modelShares = <_ShareItem>[
+    _ShareItem('gpt-5.4', 3600),
+    _ShareItem('grok-4.1-thinking', 1700),
+    _ShareItem('grok-imagine-1.0', 900),
+    _ShareItem('gemini-3.1-pro', 1900),
+    _ShareItem('claude-3.7-sonnet', 2200),
+    _ShareItem('deepseek-v3', 1000),
+    _ShareItem('qwen-max', 700),
+  ];
+
+  static const List<String> _alerts = <String>[
+    'grok-imagine-1.0 鍦ㄦ渶杩?1 灏忔椂瓒呮椂鐜囪秴杩?3%銆?',
+    'OpenAI us-east 鍖哄煙鎺ヨ繎 RPM 闄愰锛?9%锛夈€?',
+  ];
+  static const List<_TaskItem> _mockTasks = <_TaskItem>[
+    _TaskItem(
+      id: 'task_001',
+      name: '鏃ユ姤鎬荤粨',
+      vendor: 'OpenAI',
+      model: 'gpt-5.4',
+      checklist: '璇诲彇鏃ユ姤\n鎬荤粨閲嶇偣\n杈撳嚭缁欒繍钀ョ兢',
+      description: '姣忓ぉ 18:00 鑷姩姹囨€诲綋鏃ラ」鐩繘搴﹀苟鐢熸垚绠€鎶?',
+      runAt: '2026-03-26 18:00',
+      status: 'running',
+      colorValue: 0xFF1F4C63,
+    ),
+    _TaskItem(
+      id: 'task_002',
+      name: '瀹㈡湇璐ㄦ',
+      vendor: 'Claude',
+      model: 'claude-3.7-sonnet',
+      checklist: '鎷夊彇浼氳瘽\n璇勫垎\n杈撳嚭寮傚父椤?',
+      description: '瀵瑰鏈嶅璇濊繘琛岃川閲忚瘎鍒嗗苟鏍囪楂橀闄╁洖澶?',
+      runAt: '2026-03-26 21:30',
+      status: 'pending',
+      colorValue: 0xFF3F4F21,
+    ),
+    _TaskItem(
+      id: 'task_003',
+      name: '鍛ㄦ姤鐢熸垚',
+      vendor: 'Gemini',
+      model: 'gemini-3.1-pro',
+      checklist: '鎶撳彇鍛ㄦ暟鎹甛n娓呮礂\n鐢熸垚鍛ㄦ姤鍥炬枃',
+      description: '姣忓懆涓€ 09:00 鐢熸垚杩愯惀鍛ㄦ姤骞跺彂閫侀偖浠?',
+      runAt: '2026-03-24 09:00',
+      status: 'success',
+      colorValue: 0xFF4E2F6D,
+    ),
+  ];
+  static const _MockChatResponse _mockChatData = _MockChatResponse(
+    id: 'resp_mock_20260325_001',
+    object: 'chat.session.list',
+    createdAt: '2026-03-25T10:32:00+08:00',
+    sessions: <_MockSession>[
+      _MockSession(
+        id: 'sess_product_review',
+        title: '\u9700\u6c42\u8bc4\u5ba1\u8bb0\u5f55',
+        agents: <_SessionAgent>[
+          _SessionAgent(
+            id: 'agent_planner',
+            name: '\u9700\u6c42\u89c4\u5212 Agent',
+            role: 'planner',
+            model: 'gpt-5.4',
+            avatar: 'P',
+          ),
+          _SessionAgent(
+            id: 'agent_fe',
+            name: '\u524d\u7aef\u5b9e\u73b0 Agent',
+            role: 'frontend',
+            model: 'gpt-5.4-mini',
+            avatar: 'F',
+          ),
+          _SessionAgent(
+            id: 'agent_qa',
+            name: '\u6d4b\u8bd5\u9a8c\u8bc1 Agent',
+            role: 'qa',
+            model: 'gpt-5.4-mini',
+            avatar: 'Q',
+          ),
+        ],
+        messages: <_SessionMessage>[
+          _SessionMessage(
+            id: 'msg_001',
+            role: 'user',
+            agentId: 'user',
+            content:
+                '\u5e2e\u6211\u6574\u7406\u672c\u5468\u8fed\u4ee3\u76ee\u6807\uff0c\u91cd\u70b9\u5728\u804a\u5929\u9875\u9762\u4f53\u9a8c\u4f18\u5316\u3002',
+            time: '10:31',
+            tokenUsage: 128,
+          ),
+          _SessionMessage(
+            id: 'msg_002',
+            role: 'assistant',
+            agentId: 'agent_planner',
+            content:
+                '\u6536\u5230\u3002\u6211\u5148\u8f93\u51fa\u5206\u5de5\u65b9\u6848\uff0c\u518d\u5b89\u6392\u524d\u7aef\u548c\u6d4b\u8bd5\u5e76\u884c\u63a8\u8fdb\u3002',
+            time: '10:31',
+            tokenUsage: 236,
+          ),
+          _SessionMessage(
+            id: 'msg_003',
+            role: 'assistant',
+            agentId: 'agent_fe',
+            content:
+                '\u5df2\u5b8c\u6210\u8f93\u5165\u6846\u6837\u5f0f\u548c\u4f1a\u8bdd\u5207\u6362\u6539\u9020\uff0c\u5f85\u4f60\u786e\u8ba4\u89c6\u89c9\u7ec6\u8282\u3002',
+            time: '10:32',
+            tokenUsage: 192,
+          ),
+        ],
+        thoughtSteps: <_ThoughtStep>[
+          _ThoughtStep(
+            id: 'step_001',
+            agentId: 'agent_planner',
+            title: '\u9700\u6c42\u62c6\u89e3',
+            detail:
+                '\u5c06\u4efb\u52a1\u62c6\u4e3a\u5e03\u5c40\u8c03\u6574\u3001\u4ea4\u4e92\u4f18\u5316\u3001\u6570\u636e\u7ed3\u6784\u5347\u7ea7\u4e09\u90e8\u5206\u3002',
+            status: 'completed',
+            duration: '42ms',
+          ),
+          _ThoughtStep(
+            id: 'step_002',
+            agentId: 'agent_fe',
+            title: '\u9875\u9762\u6539\u9020',
+            detail:
+                '\u5b8c\u6210\u804a\u5929\u533a\u5e03\u5c40\u4e0e\u8f93\u5165\u6846\u6837\u5f0f\u91cd\u6784\u3002',
+            status: 'completed',
+            duration: '86ms',
+          ),
+          _ThoughtStep(
+            id: 'step_003',
+            agentId: 'agent_qa',
+            title: '\u56de\u5f52\u68c0\u67e5',
+            detail:
+                '\u6b63\u5728\u6838\u5bf9\u7a84\u5c4f\u5e03\u5c40\u4e0e\u8fb9\u754c\u72b6\u6001\u3002',
+            status: 'running',
+            duration: '131ms',
+          ),
+        ],
+      ),
+      _MockSession(
+        id: 'sess_release_check',
+        title: '\u53d1\u5e03\u524d\u68c0\u67e5\u6e05\u5355',
+        agents: <_SessionAgent>[
+          _SessionAgent(
+            id: 'agent_release',
+            name: '\u53d1\u5e03\u534f\u8c03 Agent',
+            role: 'release',
+            model: 'gpt-5.4',
+            avatar: 'R',
+          ),
+          _SessionAgent(
+            id: 'agent_ops',
+            name: '\u8fd0\u7ef4 Agent',
+            role: 'ops',
+            model: 'gpt-5.4-mini',
+            avatar: 'O',
+          ),
+        ],
+        messages: <_SessionMessage>[
+          _SessionMessage(
+            id: 'msg_101',
+            role: 'user',
+            agentId: 'user',
+            content:
+                '\u53d1\u5e03\u524d\u8fd8\u7f3a\u54ea\u4e9b\u68c0\u67e5\u9879\uff1f',
+            time: '11:05',
+            tokenUsage: 102,
+          ),
+          _SessionMessage(
+            id: 'msg_102',
+            role: 'assistant',
+            agentId: 'agent_release',
+            content:
+                '\u5efa\u8bae\u5148\u8fc7\u63a5\u53e3\u56de\u5f52\u3001\u9759\u6001\u8d44\u6e90\u6821\u9a8c\u3001\u544a\u8b66\u9608\u503c\u786e\u8ba4\u3002',
+            time: '11:05',
+            tokenUsage: 214,
+          ),
+          _SessionMessage(
+            id: 'msg_103',
+            role: 'assistant',
+            agentId: 'agent_ops',
+            content:
+                '\u76d1\u63a7\u6a21\u677f\u5df2\u9884\u7f6e\uff0c\u53d1\u5e03\u540e 10 \u5206\u949f\u5185\u4f1a\u91cd\u70b9\u8ddf\u8e2a\u9519\u8bef\u7387\u3002',
+            time: '11:06',
+            tokenUsage: 186,
+          ),
+        ],
+        thoughtSteps: <_ThoughtStep>[
+          _ThoughtStep(
+            id: 'step_101',
+            agentId: 'agent_release',
+            title: '\u53d1\u5e03\u51c6\u5907',
+            detail:
+                '\u6c47\u603b\u53d1\u5e03\u7a97\u53e3\u4e0e\u98ce\u9669\u9879\u3002',
+            status: 'completed',
+            duration: '35ms',
+          ),
+          _ThoughtStep(
+            id: 'step_102',
+            agentId: 'agent_ops',
+            title: '\u76d1\u63a7\u6821\u9a8c',
+            detail:
+                '\u6b63\u5728\u6821\u9a8c\u544a\u8b66\u89c4\u5219\u4e0e\u56de\u6eda\u9884\u6848\u3002',
+            status: 'running',
+            duration: '97ms',
+          ),
+        ],
+      ),
+      _MockSession(
+        id: 'sess_api_design',
+        title: 'API \u8bbe\u8ba1\u8ba8\u8bba',
+        agents: <_SessionAgent>[
+          _SessionAgent(
+            id: 'agent_api',
+            name: '\u63a5\u53e3\u8bbe\u8ba1 Agent',
+            role: 'api',
+            model: 'gpt-5.4',
+            avatar: 'A',
+          ),
+        ],
+        messages: <_SessionMessage>[
+          _SessionMessage(
+            id: 'msg_201',
+            role: 'user',
+            agentId: 'user',
+            content:
+                '\u5bf9\u8bdd\u63a5\u53e3\u5efa\u8bae\u8fd4\u56de\u54ea\u4e9b\u5b57\u6bb5\uff1f',
+            time: '14:12',
+            tokenUsage: 96,
+          ),
+          _SessionMessage(
+            id: 'msg_202',
+            role: 'assistant',
+            agentId: 'agent_api',
+            content:
+                '\u5efa\u8bae\u7edf\u4e00\u8fd4\u56de id\u3001role\u3001agent_id\u3001content\u3001created_at\u3001trace\u3002',
+            time: '14:13',
+            tokenUsage: 174,
+          ),
+        ],
+        thoughtSteps: <_ThoughtStep>[
+          _ThoughtStep(
+            id: 'step_201',
+            agentId: 'agent_api',
+            title: '\u5b57\u6bb5\u8bbe\u8ba1',
+            detail:
+                '\u5df2\u4ea7\u51fa\u63a5\u53e3\u5b57\u6bb5\u8349\u6848\uff0c\u5f85\u540e\u7aef\u786e\u8ba4\u7248\u672c\u3002',
+            status: 'waiting',
+            duration: '--',
+          ),
+        ],
+      ),
+    ],
+  );
+  List<_MockSession> get _sessions => _sessionItems;
+  _MockSession get _activeSession {
+    final int index = _selectedConversation.clamp(0, _sessions.length - 1);
+    return _sessions[index];
+  }
+
+  List<String> get _conversations =>
+      _sessions.map((s) => s.title).toList(growable: false);
+  List<_ChatMessage> get _chatMessages {
+    final Map<String, _SessionAgent> agents = <String, _SessionAgent>{
+      for (final _SessionAgent agent in _activeSession.agents) agent.id: agent,
+    };
+    return _activeSession.messages.map((_SessionMessage message) {
+      if (message.role == 'user') {
+        return _ChatMessage(
+          role: message.role,
+          content: message.content,
+          time: message.time,
+          model: 'user',
+          agentName: '\u7528\u6237',
+          avatar: 'U',
+          avatarImageBytes: null,
+          tokenCount: message.tokenUsage,
+        );
+      }
+      final _SessionAgent? owner = agents[message.agentId];
+      return _ChatMessage(
+        role: message.role,
+        content: message.content,
+        time: message.time,
+        model: owner?.model ?? 'assistant',
+        agentName: owner?.name ?? '\u52a9\u624b',
+        avatar: owner?.avatar ?? 'A',
+        avatarImageBytes: owner?.avatarImageBytes,
+        tokenCount: message.tokenUsage,
+      );
+    }).toList(growable: false);
+  }
+
+  List<_ExecutionDetail> get _executionDetails {
+    final Map<String, _SessionAgent> agents = <String, _SessionAgent>{
+      for (final _SessionAgent agent in _activeSession.agents) agent.id: agent,
+    };
+    return _activeSession.thoughtSteps.map((_ThoughtStep step) {
+      final _SessionAgent? owner = agents[step.agentId];
+      final String ownerPrefix = owner == null ? '' : '${owner.role} | ';
+      return _ExecutionDetail(
+        title: '$ownerPrefix${step.title}',
+        detail: step.detail,
+        status: step.status,
+        duration: step.duration,
+      );
+    }).toList(growable: false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sessionItems = List<_MockSession>.from(_mockChatData.sessions);
+    _taskItems = List<_TaskItem>.from(_mockTasks);
+    _modelVendorItems = List<_ModelVendor>.from(_modelVendors);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _chatInputController.dispose();
+    _chatScrollController.dispose();
+    _nicknameController.dispose();
+    _emailController.dispose();
+    _currentPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await ApiClient().health();
+      setState(() => status = data['status']?.toString() ?? '鏈煡');
+    } catch (_) {
+      setState(() => status = '鎺ュ彛涓嶅彲鐢?');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final HomeThemeStyle theme = _currentTheme;
+
+    return Scaffold(
+      backgroundColor: theme.frameColor,
+      body: SafeArea(
+        child: Row(
+          children: <Widget>[
+            _buildSidebar(theme),
+            Expanded(
+              child: Column(
+                children: <Widget>[
+                  _buildTopBar(theme),
+                  Expanded(
+                    child: Container(
+                      color: theme.frameColor,
+                      padding: const EdgeInsets.all(20),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: theme.panelColor,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: _buildMainContent(theme),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSidebar(HomeThemeStyle theme) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: _sidebarCollapsed ? 80 : 250,
+      decoration: BoxDecoration(
+        color: theme.panelColor,
+        border: Border(right: BorderSide(color: theme.panelEdge)),
+      ),
+      child: Column(
+        children: <Widget>[
+          SizedBox(
+            height: 72,
+            child: Row(
+              children: <Widget>[
+                SizedBox(width: _sidebarCollapsed ? 0 : 16),
+                Icon(Icons.hub_rounded, color: theme.textMain),
+                if (!_sidebarCollapsed) ...<Widget>[
+                  const SizedBox(width: 10),
+                  Text(
+                    'Aide',
+                    style: TextStyle(
+                      color: theme.textMain,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                IconButton(
+                  onPressed: () {
+                    setState(() {
+                      _sidebarCollapsed = !_sidebarCollapsed;
+                    });
+                  },
+                  icon: Icon(
+                    _sidebarCollapsed
+                        ? Icons.keyboard_double_arrow_right_rounded
+                        : Icons.keyboard_double_arrow_left_rounded,
+                    color: theme.textSub,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: theme.panelEdge),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+              itemCount: _menus.length,
+              itemBuilder: (BuildContext context, int index) {
+                final _MenuItem item = _menus[index];
+                final bool selected = _selectedMenu == index;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() => _selectedMenu = index),
+                    child: Container(
+                      height: 44,
+                      padding: EdgeInsets.only(
+                        left: _sidebarCollapsed ? 0 : 12,
+                        right: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected ? theme.selectedBg : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: _sidebarCollapsed
+                            ? MainAxisAlignment.center
+                            : MainAxisAlignment.start,
+                        children: <Widget>[
+                          Icon(
+                            item.icon,
+                            size: 20,
+                            color: selected ? theme.textMain : theme.textSub,
+                          ),
+                          if (!_sidebarCollapsed) ...<Widget>[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                item.title,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color:
+                                      selected ? theme.textMain : theme.textSub,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Divider(height: 1, color: theme.panelEdge),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 22),
+                child: InkWell(
+                  key: _avatarAnchorKey,
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: _showAvatarMenu,
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: theme.avatarBg,
+                    child: const Text(
+                      'O',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopBar(HomeThemeStyle theme) {
+    return Container(
+      height: 72,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        color: theme.topBarColor,
+        border: Border(bottom: BorderSide(color: theme.panelEdge)),
+      ),
+      child: Row(
+        children: <Widget>[
+          if (_selectedMenu == 1)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: theme.panelColor,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: theme.panelEdge),
+              ),
+              child: MenuAnchor(
+                alignmentOffset: const Offset(0, 8),
+                menuChildren: <Widget>[
+                  Container(
+                    width: 300,
+                    constraints: const BoxConstraints(maxHeight: 360),
+                    decoration: BoxDecoration(
+                      color: theme.panelColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: theme.panelEdge),
+                    ),
+                    child: Builder(
+                      builder: (BuildContext menuContext) {
+                        final MenuController controller =
+                            MenuController.maybeOf(menuContext)!;
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(8),
+                                child: Column(
+                                  children: <Widget>[
+                                    for (int i = 0;
+                                        i < _conversations.length;
+                                        i++)
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 6),
+                                        child: InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          onTap: () {
+                                            controller.close();
+                                            setState(() =>
+                                                _selectedConversation = i);
+                                          },
+                                          child: Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 10,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: _selectedConversation == i
+                                                  ? theme.selectedBg
+                                                  : Colors.transparent,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color:
+                                                    _selectedConversation == i
+                                                        ? theme.accentColor
+                                                            .withValues(
+                                                            alpha: 0.45,
+                                                          )
+                                                        : theme.panelEdge
+                                                            .withValues(
+                                                            alpha: 0.2,
+                                                          ),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: <Widget>[
+                                                Expanded(
+                                                  child: Text(
+                                                    _conversations[i],
+                                                    style: TextStyle(
+                                                      color: theme.textMain,
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          _selectedConversation ==
+                                                                  i
+                                                              ? FontWeight.w700
+                                                              : FontWeight.w500,
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  onTap: () async {
+                                                    controller.close();
+                                                    await _showEditConversationDialog(
+                                                      theme,
+                                                      i,
+                                                    );
+                                                  },
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.all(4),
+                                                    child: Icon(
+                                                      Icons.edit_outlined,
+                                                      size: 16,
+                                                      color: theme.textSub,
+                                                    ),
+                                                  ),
+                                                ),
+                                                InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  onTap: _sessions.length <= 1
+                                                      ? null
+                                                      : () {
+                                                          setState(() {
+                                                            _sessionItems
+                                                                .removeAt(i);
+                                                            if (_selectedConversation >=
+                                                                _sessionItems
+                                                                    .length) {
+                                                              _selectedConversation =
+                                                                  _sessionItems
+                                                                          .length -
+                                                                      1;
+                                                            } else if (_selectedConversation >
+                                                                i) {
+                                                              _selectedConversation--;
+                                                            }
+                                                          });
+                                                        },
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.all(4),
+                                                    child: Icon(
+                                                      Icons
+                                                          .delete_outline_rounded,
+                                                      size: 16,
+                                                      color:
+                                                          _sessions.length <= 1
+                                                              ? theme.textSub
+                                                                  .withValues(
+                                                                  alpha: 0.35,
+                                                                )
+                                                              : const Color(
+                                                                  0xFFE27783,
+                                                                ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Divider(height: 1, color: theme.panelEdge),
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () async {
+                                    controller.close();
+                                    await _showNewConversationDialog(theme);
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(color: theme.panelEdge),
+                                    foregroundColor: theme.textMain,
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 12),
+                                  ),
+                                  icon: const Icon(Icons.add_rounded, size: 18),
+                                  label: const Text('鏂板浼氳瘽'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                builder: (
+                  BuildContext context,
+                  MenuController controller,
+                  Widget? child,
+                ) {
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      if (controller.isOpen) {
+                        controller.close();
+                      } else {
+                        controller.open();
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            _conversations[_selectedConversation],
+                            style: TextStyle(
+                              color: theme.textMain,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            controller.isOpen
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            color: theme.textSub,
+                            size: 18,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            )
+          else
+            Text(
+              _menus[_selectedMenu].title,
+              style: TextStyle(
+                color: theme.textMain,
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          const Spacer(),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showEditConversationDialog(
+    HomeThemeStyle theme,
+    int index,
+  ) async {
+    if (index < 0 || index >= _sessionItems.length) return;
+    final _MockSession session = _sessionItems[index];
+    final _NewSessionDraft initialDraft = _NewSessionDraft(
+      title: session.title,
+      conversationStyle: session.conversationStyle,
+      agents: session.agents
+          .map(
+            (_SessionAgent agent) => _NewAgentDraft(
+              draftId: agent.id,
+              name: agent.name,
+              avatar: agent.avatar,
+              avatarImageBytes: agent.avatarImageBytes,
+              provider: agent.provider.isEmpty
+                  ? _providerModels.keys.first
+                  : agent.provider,
+              model: agent.model,
+              duty: agent.role,
+              prompt: agent.prompt,
+            ),
+          )
+          .toList(growable: false),
+      flowLinks: session.flowLinks
+          .map((_FlowLinkDraft item) => item.copy())
+          .toList(growable: false),
+      flowPositions: Map<String, Offset>.from(session.flowPositions),
+    );
+    final _NewSessionDraft? draft = await _showConversationConfigDialog(
+      theme: theme,
+      dialogTitle: '缂栬緫浼氳瘽',
+      confirmText: '淇濆瓨',
+      initialDraft: initialDraft,
+    );
+    if (!mounted || draft == null) return;
+    final int ts = DateTime.now().millisecondsSinceEpoch;
+    final Map<String, _SessionAgent> existingAgentById =
+        <String, _SessionAgent>{
+      for (final _SessionAgent item in session.agents) item.id: item,
+    };
+    final Map<String, String> idByDraftId = <String, String>{'user': 'user'};
+    final List<_SessionAgent> agents = draft.agents
+        .asMap()
+        .entries
+        .map(
+          (MapEntry<int, _NewAgentDraft> entry) => _SessionAgent(
+            id: existingAgentById.containsKey(entry.value.draftId)
+                ? entry.value.draftId
+                : 'agent_custom_${ts}_${entry.key}',
+            name: entry.value.name.trim(),
+            role: entry.value.duty.trim().isEmpty
+                ? 'assistant'
+                : entry.value.duty.trim(),
+            model: entry.value.model,
+            avatar: entry.value.avatar.trim().isEmpty
+                ? 'A'
+                : entry.value.avatar.trim().substring(0, 1).toUpperCase(),
+            avatarImageBytes: entry.value.avatarImageBytes,
+            prompt: entry.value.prompt.trim(),
+            provider: entry.value.provider,
+          ),
+        )
+        .toList(growable: false);
+    for (int i = 0; i < draft.agents.length; i++) {
+      idByDraftId[draft.agents[i].draftId] = agents[i].id;
+    }
+    final List<_FlowLinkDraft> flowLinks = draft.flowLinks
+        .map(
+          (_FlowLinkDraft link) => _FlowLinkDraft(
+            fromId: idByDraftId[link.fromId] ?? link.fromId,
+            toId: idByDraftId[link.toId] ?? link.toId,
+          ),
+        )
+        .where(
+          (_FlowLinkDraft link) =>
+              (link.fromId == 'user' ||
+                  agents.any((_SessionAgent a) => a.id == link.fromId)) &&
+              (link.toId == 'user' ||
+                  agents.any((_SessionAgent a) => a.id == link.toId)),
+        )
+        .toList(growable: false);
+    final Map<String, Offset> flowPositions = <String, Offset>{
+      for (final MapEntry<String, Offset> item in draft.flowPositions.entries)
+        (idByDraftId[item.key] ?? item.key): item.value,
+    };
+
+    setState(() {
+      _sessionItems[index] = _sessionItems[index].copyWith(
+        title: draft.title.trim(),
+        conversationStyle: draft.conversationStyle.trim().isEmpty
+            ? '骞宠　'
+            : draft.conversationStyle.trim(),
+        agents: agents,
+        flowLinks: flowLinks,
+        flowPositions: flowPositions,
+      );
+    });
+  }
+
+  Future<void> _showNewConversationDialog(HomeThemeStyle theme) async {
+    final String provider = _providerModels.keys.first;
+    final _NewSessionDraft? draft = await _showConversationConfigDialog(
+      theme: theme,
+      dialogTitle: '鏂颁細璇濋厤缃?',
+      confirmText: '鍒涘缓浼氳瘽',
+      initialDraft: _NewSessionDraft(
+        title: '',
+        conversationStyle: '骞宠　',
+        agents: <_NewAgentDraft>[
+          _NewAgentDraft(
+            draftId: 'draft_agent_0',
+            name: '',
+            avatar: 'A',
+            avatarImageBytes: null,
+            provider: provider,
+            model: _providerModels[provider]!.first,
+            duty: '',
+            prompt: '',
+          ),
+        ],
+        flowLinks: const <_FlowLinkDraft>[],
+        flowPositions: const <String, Offset>{},
+      ),
+    );
+
+    if (!mounted || draft == null) return;
+
+    final int ts = DateTime.now().millisecondsSinceEpoch;
+    final List<_SessionAgent> agents = draft.agents
+        .asMap()
+        .entries
+        .map(
+          (MapEntry<int, _NewAgentDraft> entry) => _SessionAgent(
+            id: 'agent_custom_${ts}_${entry.key}',
+            name: entry.value.name.trim(),
+            role: entry.value.duty.trim().isEmpty
+                ? 'assistant'
+                : entry.value.duty.trim(),
+            model: entry.value.model,
+            avatar: entry.value.avatar.trim().isEmpty
+                ? 'A'
+                : entry.value.avatar.trim().substring(0, 1).toUpperCase(),
+            avatarImageBytes: entry.value.avatarImageBytes,
+            prompt: entry.value.prompt.trim(),
+            provider: entry.value.provider,
+          ),
+        )
+        .toList(growable: false);
+    final Map<String, String> idByDraftId = <String, String>{'user': 'user'};
+    for (int i = 0; i < draft.agents.length; i++) {
+      idByDraftId[draft.agents[i].draftId] = agents[i].id;
+    }
+    final List<_FlowLinkDraft> flowLinks = draft.flowLinks
+        .map(
+          (_FlowLinkDraft link) => _FlowLinkDraft(
+            fromId: idByDraftId[link.fromId] ?? link.fromId,
+            toId: idByDraftId[link.toId] ?? link.toId,
+          ),
+        )
+        .where(
+          (_FlowLinkDraft link) =>
+              (link.fromId == 'user' ||
+                  agents.any((_SessionAgent a) => a.id == link.fromId)) &&
+              (link.toId == 'user' ||
+                  agents.any((_SessionAgent a) => a.id == link.toId)),
+        )
+        .toList(growable: false);
+    final Map<String, Offset> flowPositions = <String, Offset>{
+      for (final MapEntry<String, Offset> item in draft.flowPositions.entries)
+        (idByDraftId[item.key] ?? item.key): item.value,
+    };
+
+    final _MockSession newSession = _MockSession(
+      id: 'sess_custom_$ts',
+      title: draft.title,
+      conversationStyle: draft.conversationStyle,
+      agents: agents,
+      flowLinks: flowLinks,
+      flowPositions: flowPositions,
+      messages: const <_SessionMessage>[],
+      thoughtSteps: const <_ThoughtStep>[],
+    );
+
+    setState(() {
+      _sessionItems.add(newSession);
+      _selectedConversation = _sessionItems.length - 1;
+    });
+  }
+
+  Future<_NewSessionDraft?> _showConversationConfigDialog({
+    required HomeThemeStyle theme,
+    required String dialogTitle,
+    required String confirmText,
+    required _NewSessionDraft initialDraft,
+  }) async {
+    return showDialog<_NewSessionDraft>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        String sessionName = initialDraft.title;
+        String conversationStyle = initialDraft.conversationStyle;
+        String? errorText;
+        String? agentErrorText;
+        final List<_NewAgentDraft> agents = initialDraft.agents
+            .map((_NewAgentDraft draft) => draft.copy())
+            .toList(growable: true);
+        final List<_FlowLinkDraft> flowLinks = initialDraft.flowLinks
+            .map((_FlowLinkDraft item) => item.copy())
+            .toList(growable: true);
+        final Map<String, Offset> flowPositions = Map<String, Offset>.from(
+          initialDraft.flowPositions,
+        );
+        int draftSeed = agents.length;
+        int? editingAgentIndex;
+        _NewAgentDraft? editingAgentDraft;
+        int editorSeed = 0;
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            return Dialog(
+              backgroundColor: theme.popupBg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: theme.panelEdge),
+              ),
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: 820, maxHeight: 680),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        dialogTitle,
+                        style: TextStyle(
+                          color: theme.textMain,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        initialValue: sessionName,
+                        onChanged: (String value) => sessionName = value,
+                        style: TextStyle(color: theme.textMain),
+                        decoration: InputDecoration(
+                          labelText: '浼氳瘽鍚嶇О',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          labelStyle: TextStyle(color: theme.textSub),
+                          filled: true,
+                          fillColor: theme.panelColor,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        initialValue: conversationStyle,
+                        onChanged: (String value) {
+                          conversationStyle = value;
+                        },
+                        style: TextStyle(color: theme.textMain),
+                        decoration: InputDecoration(
+                          labelText: '瀵硅瘽椋庢牸',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          labelStyle: TextStyle(color: theme.textSub),
+                          filled: true,
+                          fillColor: theme.panelColor,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: <Widget>[
+                          Text(
+                            'Agents',
+                            style: TextStyle(
+                              color: theme.textMain,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              final String provider =
+                                  _providerModels.keys.first;
+                              setDialogState(() {
+                                editingAgentIndex = null;
+                                editingAgentDraft = _NewAgentDraft(
+                                  draftId: 'draft_agent_${draftSeed++}',
+                                  name: '',
+                                  avatar: 'A',
+                                  avatarImageBytes: null,
+                                  provider: provider,
+                                  model: _providerModels[provider]!.first,
+                                  duty: '',
+                                  prompt: '',
+                                );
+                                agentErrorText = null;
+                                editorSeed++;
+                              });
+                            },
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: theme.panelEdge),
+                              foregroundColor: theme.textMain,
+                            ),
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: const Text('娣诲姞 Agent'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              LayoutBuilder(
+                                builder: (
+                                  BuildContext context,
+                                  BoxConstraints constraints,
+                                ) {
+                                  const double spacing = 12;
+                                  final double itemWidth =
+                                      (constraints.maxWidth - spacing * 2) / 3;
+                                  return Wrap(
+                                    spacing: spacing,
+                                    runSpacing: spacing,
+                                    children: <Widget>[
+                                      for (int i = 0; i < agents.length; i++)
+                                        SizedBox(
+                                          width: itemWidth,
+                                          child: _buildAgentSummaryCard(
+                                            theme: theme,
+                                            draft: agents[i],
+                                            onEdit: () {
+                                              setDialogState(() {
+                                                editingAgentIndex = i;
+                                                editingAgentDraft =
+                                                    agents[i].copy();
+                                                agentErrorText = null;
+                                                editorSeed++;
+                                              });
+                                            },
+                                            onRemove: () {
+                                              setDialogState(() {
+                                                final String removedDraftId =
+                                                    agents[i].draftId;
+                                                agents.removeAt(i);
+                                                flowLinks.removeWhere(
+                                                  (_FlowLinkDraft link) =>
+                                                      link.fromId ==
+                                                          removedDraftId ||
+                                                      link.toId ==
+                                                          removedDraftId,
+                                                );
+                                                flowPositions.remove(
+                                                  removedDraftId,
+                                                );
+                                                if (editingAgentIndex == i) {
+                                                  editingAgentIndex = null;
+                                                  editingAgentDraft = null;
+                                                  agentErrorText = null;
+                                                } else if (editingAgentIndex !=
+                                                        null &&
+                                                    editingAgentIndex! > i) {
+                                                  editingAgentIndex =
+                                                      editingAgentIndex! - 1;
+                                                }
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              if (editingAgentDraft != null) ...<Widget>[
+                                const SizedBox(height: 4),
+                                _buildAgentEditorCard(
+                                  keySeed: editorSeed,
+                                  theme: theme,
+                                  draft: editingAgentDraft!,
+                                  onProviderChanged: () =>
+                                      setDialogState(() {}),
+                                  onPickAvatar: (_NewAgentDraft draft) async {
+                                    final Uint8List? avatarBytes =
+                                        await _pickSingleImage();
+                                    if (avatarBytes == null) return;
+                                    setDialogState(() {
+                                      draft.avatarImageBytes = avatarBytes;
+                                    });
+                                  },
+                                  onAvatarCleared: () {
+                                    setDialogState(() {
+                                      editingAgentDraft?.avatarImageBytes =
+                                          null;
+                                    });
+                                  },
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: <Widget>[
+                                    TextButton(
+                                      onPressed: () {
+                                        setDialogState(() {
+                                          editingAgentIndex = null;
+                                          editingAgentDraft = null;
+                                          agentErrorText = null;
+                                        });
+                                      },
+                                      child: Text(
+                                        '鍙栨秷',
+                                        style: TextStyle(color: theme.textSub),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    ElevatedButton(
+                                      onPressed: () {
+                                        final _NewAgentDraft item =
+                                            editingAgentDraft!;
+                                        if (item.name.trim().isEmpty) {
+                                          setDialogState(() {
+                                            agentErrorText = '璇峰～鍐?Agent 鍚嶇О';
+                                          });
+                                          return;
+                                        }
+                                        setDialogState(() {
+                                          if (editingAgentIndex == null) {
+                                            agents.add(item.copy());
+                                          } else {
+                                            agents[editingAgentIndex!] =
+                                                item.copy();
+                                          }
+                                          editingAgentIndex = null;
+                                          editingAgentDraft = null;
+                                          agentErrorText = null;
+                                        });
+                                      },
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: theme.accentColor,
+                                        foregroundColor: theme.frameColor
+                                                    .computeLuminance() >
+                                                0.5
+                                            ? const Color(0xFF101214)
+                                            : Colors.white,
+                                      ),
+                                      child: const Text('纭'),
+                                    ),
+                                  ],
+                                ),
+                                if (agentErrorText != null) ...<Widget>[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    agentErrorText!,
+                                    style: const TextStyle(
+                                      color: Color(0xFFF07E89),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: theme.panelColor,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: theme.panelEdge),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      '鍗忎綔娴佺▼',
+                                      style: TextStyle(
+                                        color: theme.textMain,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    CollaborationFlowTool(
+                                      nodes: <FlowNodeItem>[
+                                        const FlowNodeItem(
+                                          id: 'user',
+                                          label: '鐢ㄦ埛',
+                                          avatar: 'U',
+                                          isUser: true,
+                                        ),
+                                        ...agents.map(
+                                          (_NewAgentDraft item) => FlowNodeItem(
+                                            id: item.draftId,
+                                            label: item.name.trim().isEmpty
+                                                ? '鏈懡鍚?Agent'
+                                                : item.name.trim(),
+                                            avatar: item.avatar.trim().isEmpty
+                                                ? 'A'
+                                                : item.avatar
+                                                    .trim()
+                                                    .substring(0, 1)
+                                                    .toUpperCase(),
+                                          ),
+                                        ),
+                                      ],
+                                      links: flowLinks
+                                          .map(
+                                            (_FlowLinkDraft item) =>
+                                                FlowLinkItem(
+                                              fromId: item.fromId,
+                                              toId: item.toId,
+                                            ),
+                                          )
+                                          .toList(growable: false),
+                                      positions: flowPositions,
+                                      onChanged: (
+                                        List<FlowLinkItem> links,
+                                        Map<String, Offset> positions,
+                                      ) {
+                                        setDialogState(() {
+                                          flowLinks
+                                            ..clear()
+                                            ..addAll(
+                                              links.map(
+                                                (FlowLinkItem item) =>
+                                                    _FlowLinkDraft(
+                                                  fromId: item.fromId,
+                                                  toId: item.toId,
+                                                ),
+                                              ),
+                                            );
+                                          flowPositions
+                                            ..clear()
+                                            ..addAll(positions);
+                                        });
+                                      },
+                                      panelColor: theme.popupBg,
+                                      borderColor: theme.panelEdge,
+                                      textColor: theme.textMain,
+                                      subTextColor: theme.textSub,
+                                      accentColor: theme.accentColor,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (errorText != null)
+                                Text(
+                                  errorText!,
+                                  style: const TextStyle(
+                                    color: Color(0xFFF07E89),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: <Widget>[
+                          TextButton(
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            child: Text(
+                              '鍙栨秷',
+                              style: TextStyle(color: theme.textSub),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: () {
+                              final String normalizedName = sessionName.trim();
+                              final List<_NewAgentDraft> validAgents = agents
+                                  .where(
+                                      (agent) => agent.name.trim().isNotEmpty)
+                                  .toList(growable: false);
+                              if (normalizedName.isEmpty) {
+                                setDialogState(() {
+                                  errorText = '璇峰～鍐欎細璇濆悕绉?;
+                                });
+                                return;
+                              }
+                              if (validAgents.isEmpty) {
+                                setDialogState(() {
+                                  errorText = '鑷冲皯閰嶇疆涓€涓?Agent锛堥渶濉啓鍚嶇О锛?;
+                                });
+                                return;
+                              }
+                              Navigator.of(dialogContext).pop(
+                                _NewSessionDraft(
+                                  title: normalizedName,
+                                  conversationStyle:
+                                      conversationStyle.trim().isEmpty
+                                          ? '骞宠　'
+                                          : conversationStyle.trim(),
+                                  agents: validAgents,
+                                  flowLinks: flowLinks
+                                      .where(
+                                        (_FlowLinkDraft link) =>
+                                            (link.fromId == 'user' ||
+                                                validAgents.any(
+                                                  (_NewAgentDraft item) =>
+                                                      item.draftId ==
+                                                      link.fromId,
+                                                )) &&
+                                            (link.toId == 'user' ||
+                                                validAgents.any(
+                                                  (_NewAgentDraft item) =>
+                                                      item.draftId == link.toId,
+                                                )),
+                                      )
+                                      .map(
+                                        (_FlowLinkDraft link) => link.copy(),
+                                      )
+                                      .toList(growable: false),
+                                  flowPositions: <String, Offset>{
+                                    for (final MapEntry<String, Offset> item
+                                        in flowPositions.entries)
+                                      item.key: item.value,
+                                  },
+                                ),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: theme.accentColor,
+                              foregroundColor:
+                                  theme.frameColor.computeLuminance() > 0.5
+                                      ? const Color(0xFF101214)
+                                      : Colors.white,
+                            ),
+                            child: Text(confirmText),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildAgentSummaryCard({
+    required HomeThemeStyle theme,
+    required _NewAgentDraft draft,
+    required VoidCallback onEdit,
+    required VoidCallback onRemove,
+  }) {
+    final String avatar = draft.avatar.trim().isEmpty
+        ? 'A'
+        : draft.avatar.trim().substring(0, 1).toUpperCase();
+    final String modelLabel = '${draft.provider} 路 ${draft.model}';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.panelColor,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: theme.avatarBg,
+                backgroundImage: draft.avatarImageBytes == null
+                    ? null
+                    : MemoryImage(draft.avatarImageBytes!),
+                child: draft.avatarImageBytes != null
+                    ? null
+                    : Text(
+                        avatar,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      draft.name.trim().isEmpty
+                          ? '鏈懡鍚?Agent'
+                          : draft.name.trim(),
+                      style: TextStyle(
+                        color: theme.textMain,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      modelLabel,
+                      style: TextStyle(
+                        color: theme.textSub,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: <Widget>[
+              IconButton(
+                onPressed: onEdit,
+                icon: Icon(Icons.edit_outlined, color: theme.textSub, size: 18),
+                tooltip: '缂栬緫 Agent',
+              ),
+              IconButton(
+                onPressed: onRemove,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Color(0xFFE27783),
+                  size: 18,
+                ),
+                tooltip: '鍒犻櫎 Agent',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAgentEditorCard({
+    required int keySeed,
+    required HomeThemeStyle theme,
+    required _NewAgentDraft draft,
+    required VoidCallback onProviderChanged,
+    required Future<void> Function(_NewAgentDraft draft) onPickAvatar,
+    required VoidCallback onAvatarCleared,
+  }) {
+    final List<String> models =
+        _providerModels[draft.provider] ?? _providerModels.values.first;
+    if (!models.contains(draft.model)) {
+      draft.model = models.first;
+    }
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.panelColor,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Agent 缂栬緫',
+            style: TextStyle(
+              color: theme.textMain,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              Expanded(
+                flex: 3,
+                child: TextFormField(
+                  key: ValueKey<String>('agent_name_$keySeed'),
+                  initialValue: draft.name,
+                  onChanged: (String value) {
+                    draft.name = value;
+                  },
+                  style: TextStyle(color: theme.textMain),
+                  decoration: InputDecoration(
+                    labelText: '鍚嶇О',
+                    labelStyle: TextStyle(color: theme.textSub),
+                    filled: true,
+                    fillColor: theme.popupBg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: Container(
+                  height: 58,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: theme.popupBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: theme.panelEdge),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: theme.avatarBg,
+                        backgroundImage: draft.avatarImageBytes == null
+                            ? null
+                            : MemoryImage(draft.avatarImageBytes!),
+                        child: draft.avatarImageBytes == null
+                            ? Text(
+                                draft.avatar.trim().isEmpty
+                                    ? 'A'
+                                    : draft.avatar
+                                        .trim()
+                                        .substring(0, 1)
+                                        .toUpperCase(),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          draft.avatarImageBytes == null ? '鏈笂浼? : '宸蹭笂浼?',
+                          style: TextStyle(color: theme.textSub, fontSize: 12),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '涓婁紶澶村儚',
+                        onPressed: () => onPickAvatar(draft),
+                        icon: Icon(
+                          Icons.upload_rounded,
+                          color: theme.textMain,
+                          size: 18,
+                        ),
+                      ),
+                      if (draft.avatarImageBytes != null)
+                        IconButton(
+                          tooltip: '娓呴櫎',
+                          onPressed: onAvatarCleared,
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: theme.textSub,
+                            size: 16,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey<String>('agent_provider_$keySeed'),
+                  initialValue: draft.provider,
+                  style: TextStyle(color: theme.textMain),
+                  dropdownColor: theme.panelColor,
+                  decoration: InputDecoration(
+                    labelText: '妯″瀷鍘傚晢',
+                    labelStyle: TextStyle(color: theme.textSub),
+                    filled: true,
+                    fillColor: theme.popupBg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  items: _providerModels.keys
+                      .map(
+                        (String provider) => DropdownMenuItem<String>(
+                          value: provider,
+                          child: Text(
+                            provider,
+                            style: TextStyle(color: theme.textMain),
+                          ),
+                        ),
+                      )
+                      .toList(growable: false),
+                  onChanged: (String? value) {
+                    if (value == null) return;
+                    draft.provider = value;
+                    final List<String> nextModels = _providerModels[value]!;
+                    if (!nextModels.contains(draft.model)) {
+                      draft.model = nextModels.first;
+                    }
+                    onProviderChanged();
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey<String>(
+                      'agent_model_${keySeed}_${draft.provider}'),
+                  initialValue: draft.model,
+                  style: TextStyle(color: theme.textMain),
+                  dropdownColor: theme.panelColor,
+                  decoration: InputDecoration(
+                    labelText: '妯″瀷',
+                    labelStyle: TextStyle(color: theme.textSub),
+                    filled: true,
+                    fillColor: theme.popupBg,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  items: models
+                      .map(
+                        (String model) => DropdownMenuItem<String>(
+                          value: model,
+                          child: Text(
+                            model,
+                            style: TextStyle(color: theme.textMain),
+                          ),
+                        ),
+                      )
+                      .toList(growable: false),
+                  onChanged: (String? value) {
+                    if (value == null) return;
+                    draft.model = value;
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: ValueKey<String>('agent_duty_$keySeed'),
+            initialValue: draft.duty,
+            onChanged: (String value) {
+              draft.duty = value;
+            },
+            style: TextStyle(color: theme.textMain),
+            decoration: InputDecoration(
+              labelText: '鑱岃矗',
+              labelStyle: TextStyle(color: theme.textSub),
+              filled: true,
+              fillColor: theme.popupBg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: ValueKey<String>('agent_prompt_$keySeed'),
+            initialValue: draft.prompt,
+            onChanged: (String value) {
+              draft.prompt = value;
+            },
+            minLines: 2,
+            maxLines: 4,
+            style: TextStyle(color: theme.textMain),
+            decoration: InputDecoration(
+              labelText: '璁惧畾',
+              labelStyle: TextStyle(color: theme.textSub),
+              filled: true,
+              fillColor: theme.popupBg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMainContent(HomeThemeStyle theme) {
+    if (_selectedMenu == 1) {
+      return _buildChatPage(theme);
+    }
+    if (_selectedMenu == 3) {
+      return _buildTaskPage(theme);
+    }
+    if (_selectedMenu == 4) {
+      return _buildModelPage(theme);
+    }
+    if (_selectedMenu == 5) {
+      return _buildSettingsPage(theme);
+    }
+    if (_selectedMenu != 0) {
+      return _buildPlaceholder(theme);
+    }
+    return _buildDashboard(theme);
+  }
+
+  Widget _buildChatPage(HomeThemeStyle theme) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool compact = constraints.maxWidth < 1080;
+        if (compact) {
+          return Column(
+            children: <Widget>[
+              Expanded(child: _buildChatMainPanel(theme)),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 220,
+                width: double.infinity,
+                child: _buildExecutionPanel(theme),
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: <Widget>[
+            Expanded(
+              flex: 85,
+              child: _buildChatMainPanel(theme),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 15,
+              child: _buildExecutionPanel(theme),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildChatMainPanel(HomeThemeStyle theme) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: theme.popupBg,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: <Widget>[
+          Expanded(
+            child: ListView.builder(
+              controller: _chatScrollController,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              itemCount: _chatMessages.length,
+              itemBuilder: (BuildContext context, int index) {
+                final _ChatMessage message = _chatMessages[index];
+                final bool fromUser = message.role == 'user';
+                return Align(
+                  alignment:
+                      fromUser ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: Column(
+                      crossAxisAlignment: fromUser
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
+                      children: <Widget>[
+                        _buildChatAvatar(theme, message, fromUser),
+                        const SizedBox(height: 8),
+                        Container(
+                          margin: EdgeInsets.only(
+                            left: fromUser ? 0 : 40,
+                            right: fromUser ? 40 : 0,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: fromUser
+                                ? theme.accentColor.withValues(alpha: 0.2)
+                                : theme.panelColor,
+                            border: Border.all(color: theme.panelEdge),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            message.content,
+                            style: TextStyle(
+                              color: theme.textMain,
+                              height: 1.55,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          margin: EdgeInsets.only(
+                            left: fromUser ? 0 : 40,
+                            right: fromUser ? 40 : 0,
+                          ),
+                          child: Text(
+                            '${message.time} \u00b7 \u6d88\u8017 ${message.tokenCount} Token',
+                            textAlign:
+                                fromUser ? TextAlign.right : TextAlign.left,
+                            style: TextStyle(
+                              color: theme.textSub,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          _buildChatInputBar(theme),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChatAvatar(
+    HomeThemeStyle theme,
+    _ChatMessage message,
+    bool fromUser,
+  ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (fromUser)
+          Text(
+            message.agentName,
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        if (fromUser) const SizedBox(width: 8),
+        CircleAvatar(
+          radius: 16,
+          backgroundColor: fromUser
+              ? theme.accentColor.withValues(alpha: 0.85)
+              : theme.avatarBg,
+          backgroundImage: message.avatarImageBytes == null
+              ? null
+              : MemoryImage(message.avatarImageBytes!),
+          child: message.avatarImageBytes != null
+              ? null
+              : Text(
+                  message.avatar,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+        ),
+        if (!fromUser) const SizedBox(width: 8),
+        if (!fromUser)
+          Text(
+            message.agentName,
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildChatInputBar(HomeThemeStyle theme) {
+    final bool canSend = _chatInputController.text.trim().isNotEmpty ||
+        _pendingAttachments.isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      decoration: BoxDecoration(
+        color: theme.panelColor,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+      ),
+      child: Align(
+        alignment: Alignment.center,
+        child: SizedBox(
+          width: 940,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: theme.popupBg,
+              border: Border.all(color: theme.panelEdge.withValues(alpha: 0.7)),
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (_pendingAttachments.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _pendingAttachments
+                          .map(
+                            (_PendingAttachment attachment) =>
+                                _buildAttachmentChip(theme, attachment),
+                          )
+                          .toList(growable: false),
+                    ),
+                  ),
+                ],
+                Row(
+                  children: <Widget>[
+                    IconButton(
+                      tooltip: '涓婁紶鍥剧墖鎴栨枃浠?',
+                      onPressed: _pickChatAttachment,
+                      icon: Icon(Icons.add_rounded,
+                          color: theme.textSub, size: 20),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _chatInputController,
+                        minLines: 1,
+                        maxLines: 4,
+                        textInputAction: TextInputAction.send,
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => _sendChatMessage(),
+                        style: TextStyle(
+                          color: theme.textMain,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        decoration: InputDecoration(
+                          hintText:
+                              '\u6709\u95ee\u9898\uff0c\u5c3d\u7ba1\u95ee',
+                          hintStyle: TextStyle(
+                            color: theme.textSub.withValues(alpha: 0.95),
+                            fontSize: 15,
+                          ),
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {},
+                      icon: Icon(
+                        Icons.mic_none_rounded,
+                        size: 18,
+                        color: theme.textSub.withValues(alpha: 0.95),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '鍙戦€?',
+                      onPressed: canSend ? _sendChatMessage : null,
+                      style: IconButton.styleFrom(
+                        backgroundColor: canSend
+                            ? theme.accentColor
+                            : theme.panelEdge.withValues(alpha: 0.35),
+                      ),
+                      icon: Icon(
+                        Icons.arrow_upward_rounded,
+                        size: 20,
+                        color: theme.frameColor.computeLuminance() > 0.5
+                            ? const Color(0xFF101214)
+                            : Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAttachmentChip(
+      HomeThemeStyle theme, _PendingAttachment attachment) {
+    final IconData fileIcon = _fileIconForExtension(attachment.extension);
+    final Color fileIconColor = _fileIconColorForExtension(
+      theme,
+      attachment.extension,
+    );
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 168),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: theme.panelColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: theme.panelEdge),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (attachment.isImage && attachment.bytes != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                attachment.bytes!,
+                width: 156,
+                height: 88,
+                fit: BoxFit.cover,
+              ),
+            )
+          else
+            Container(
+              height: 88,
+              width: 156,
+              decoration: BoxDecoration(
+                color: theme.popupBg,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: theme.panelEdge),
+              ),
+              alignment: Alignment.center,
+              child: Icon(fileIcon, size: 28, color: fileIconColor),
+            ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              Icon(
+                attachment.isImage ? Icons.image_outlined : fileIcon,
+                size: 14,
+                color: attachment.isImage ? theme.textSub : fileIconColor,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  attachment.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.textMain,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              InkWell(
+                onTap: () {
+                  setState(() {
+                    _pendingAttachments.remove(attachment);
+                  });
+                },
+                borderRadius: BorderRadius.circular(10),
+                child:
+                    Icon(Icons.close_rounded, size: 14, color: theme.textSub),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickChatAttachment() async {
+    final FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.any,
+      allowMultiple: true,
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty || !mounted) return;
+    setState(() {
+      _pendingAttachments.addAll(
+        result.files.map(
+          (PlatformFile file) => _PendingAttachment(
+            name: file.name,
+            bytes: file.bytes,
+            extension: (file.extension ?? '').toLowerCase(),
+            isImage:
+                _imageExtensions.contains((file.extension ?? '').toLowerCase()),
+          ),
+        ),
+      );
+    });
+  }
+
+  static const Set<String> _imageExtensions = <String>{
+    'png',
+    'jpg',
+    'jpeg',
+    'gif',
+    'bmp',
+    'webp',
+    'svg',
+  };
+
+  IconData _fileIconForExtension(String extension) {
+    if (const <String>{'doc', 'docx'}.contains(extension)) {
+      return Icons.description_outlined;
+    }
+    if (const <String>{'xls', 'xlsx', 'csv'}.contains(extension)) {
+      return Icons.table_chart_outlined;
+    }
+    if (extension == 'pdf') {
+      return Icons.picture_as_pdf_outlined;
+    }
+    if (const <String>{'txt', 'log'}.contains(extension)) {
+      return Icons.subject_outlined;
+    }
+    if (const <String>{'zip', 'rar', '7z', 'tar', 'gz'}.contains(extension)) {
+      return Icons.archive_outlined;
+    }
+    if (const <String>{'md', 'markdown'}.contains(extension)) {
+      return Icons.article_outlined;
+    }
+    return Icons.insert_drive_file_outlined;
+  }
+
+  Color _fileIconColorForExtension(HomeThemeStyle theme, String extension) {
+    if (const <String>{'doc', 'docx'}.contains(extension)) {
+      return const Color(0xFF3F7BD9);
+    }
+    if (const <String>{'xls', 'xlsx', 'csv'}.contains(extension)) {
+      return const Color(0xFF2E9A62);
+    }
+    if (extension == 'pdf') {
+      return const Color(0xFFE06464);
+    }
+    if (const <String>{'txt', 'log'}.contains(extension)) {
+      return const Color(0xFF7F8A9A);
+    }
+    if (const <String>{'zip', 'rar', '7z', 'tar', 'gz'}.contains(extension)) {
+      return const Color(0xFFB88850);
+    }
+    if (const <String>{'md', 'markdown'}.contains(extension)) {
+      return const Color(0xFF9A73C9);
+    }
+    return theme.textSub;
+  }
+
+  void _sendChatMessage() {
+    final String plainText = _chatInputController.text.trim();
+    if (plainText.isEmpty && _pendingAttachments.isEmpty) return;
+    final int index = _selectedConversation.clamp(0, _sessionItems.length - 1);
+    final _MockSession session = _sessionItems[index];
+    final DateTime now = DateTime.now();
+    final String hh = now.hour.toString().padLeft(2, '0');
+    final String mm = now.minute.toString().padLeft(2, '0');
+    final String attachmentText = _pendingAttachments
+        .map((_PendingAttachment item) => item.name)
+        .join('銆?');
+    final String content = plainText.isEmpty
+        ? '宸蹭笂浼犻檮浠讹細$attachmentText'
+        : _pendingAttachments.isEmpty
+            ? plainText
+            : '$plainText\n\n闄勪欢锛?attachmentText';
+    final _SessionMessage userMessage = _SessionMessage(
+      id: 'msg_local_${now.millisecondsSinceEpoch}',
+      role: 'user',
+      agentId: 'user',
+      content: content,
+      time: '$hh:$mm',
+      tokenUsage: math.max(32, (plainText.length + attachmentText.length) * 2),
+    );
+
+    setState(() {
+      _sessionItems[index] = session.copyWith(
+        messages: <_SessionMessage>[...session.messages, userMessage],
+      );
+      _chatInputController.clear();
+      _pendingAttachments.clear();
+    });
+    _scrollChatToBottom();
+  }
+
+  void _scrollChatToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_chatScrollController.hasClients) return;
+      _chatScrollController.animateTo(
+        _chatScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  Future<Uint8List?> _pickSingleImage() async {
+    final FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      allowMultiple: false,
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return null;
+    return result.files.first.bytes;
+  }
+
+  Widget _buildExecutionPanel(HomeThemeStyle theme) {
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.popupBg,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: <Widget>[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              color: theme.panelColor,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(12)),
+              border: Border(bottom: BorderSide(color: theme.panelEdge)),
+            ),
+            child: Text(
+              '\u601d\u8003 / \u6267\u884c\u660e\u7ec6',
+              style: TextStyle(
+                color: theme.textMain,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(10),
+              itemCount: _executionDetails.length,
+              itemBuilder: (BuildContext context, int index) {
+                final _ExecutionDetail item = _executionDetails[index];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: theme.panelColor,
+                    border: Border.all(color: theme.panelEdge),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: _statusColor(theme, item.status),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style: TextStyle(
+                                color: theme.textMain,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            item.duration,
+                            style:
+                                TextStyle(color: theme.textSub, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.detail,
+                        style: TextStyle(
+                          color: theme.textSub,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _statusColor(HomeThemeStyle theme, String status) {
+    switch (status) {
+      case 'completed':
+        return const Color(0xFF30C78A);
+      case 'running':
+        return theme.accentColor;
+      default:
+        return theme.textSub.withValues(alpha: 0.8);
+    }
+  }
+
+  Widget _buildTaskPage(HomeThemeStyle theme) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '浠诲姟椤甸潰',
+                      style: TextStyle(
+                        color: theme.textMain,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '鍗＄墖缃戞牸灞曠ず浠诲姟锛屾敮鎸佹煡鐪嬨€佺紪杈戙€佸垹闄?',
+                      style: TextStyle(color: theme.textSub),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                onPressed: () => _addTask(theme),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('娣诲姞'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final int columns = constraints.maxWidth >= 1200
+                  ? 4
+                  : constraints.maxWidth >= 900
+                      ? 3
+                      : constraints.maxWidth >= 620
+                          ? 2
+                          : 1;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _taskItems.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 1.24,
+                ),
+                itemBuilder: (BuildContext context, int index) {
+                  return _buildTaskCard(theme, _taskItems[index]);
+                },
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModelPage(HomeThemeStyle theme) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '\u6a21\u578b\u5382\u5546',
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '\u4e3b\u6d41\u6a21\u578b\u5382\u5546\u6392\u884c\u699c\uff08\u5361\u7247\u5217\u8868\uff09\uff0c\u5305\u542b logo\u3001\u540d\u79f0\u548c\u63a5\u5165\u72b6\u6001\u3002',
+            style: TextStyle(color: theme.textSub),
+          ),
+          const SizedBox(height: 16),
+          ..._modelVendorItems.map(
+            (_ModelVendor vendor) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _buildModelVendorCard(theme, vendor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModelVendorCard(HomeThemeStyle theme, _ModelVendor vendor) {
+    final _ModelStatusStyle style = _modelStatusStyle(theme, vendor.status);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _showVendorAccessFlowDialog(theme, vendor),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: theme.popupBg,
+            border: Border.all(color: theme.panelEdge),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: theme.accentColor.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '#${vendor.rank}',
+                  style: TextStyle(
+                    color: theme.textMain,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                vendor.logoText,
+                style: TextStyle(
+                  color: theme.textMain,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  vendor.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.textMain,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: style.bg,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: style.fg.withValues(alpha: 0.65)),
+                ),
+                child: Text(
+                  style.label,
+                  style: TextStyle(
+                    color: style.fg,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showVendorAccessFlowDialog(
+    HomeThemeStyle theme,
+    _ModelVendor vendor,
+  ) async {
+    final BuildContext pageContext = context;
+    final bool isOpenAI = vendor.name.toLowerCase().startsWith('openai');
+    final List<String> methods =
+        isOpenAI ? <String>['API Key', 'Plus 璐﹀彿'] : <String>['API Key'];
+    String selectedMethod = methods.first;
+    final TextEditingController endpointController = TextEditingController(
+      text: 'https://api.example.com/v1',
+    );
+    final TextEditingController apiKeyController = TextEditingController();
+    final TextEditingController accountController = TextEditingController();
+    final TextEditingController passwordController = TextEditingController();
+
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            return Dialog(
+              backgroundColor: theme.popupBg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: theme.panelEdge),
+              ),
+              child: Container(
+                width: 620,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '\u6388\u6743\u63a5\u5165 - ${vendor.name}',
+                      style: TextStyle(
+                        color: theme.textMain,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: selectedMethod,
+                      dropdownColor: theme.popupBg,
+                      style: TextStyle(color: theme.textMain),
+                      decoration: InputDecoration(
+                        labelText: '\u63a5\u5165\u65b9\u5f0f',
+                        labelStyle: TextStyle(color: theme.textSub),
+                      ),
+                      items: methods
+                          .map(
+                            (String method) => DropdownMenuItem<String>(
+                              value: method,
+                              child: Text(method),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (String? value) {
+                        if (value == null) return;
+                        setModalState(() => selectedMethod = value);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    if (selectedMethod == 'API Key') ...<Widget>[
+                      TextField(
+                        controller: endpointController,
+                        style: TextStyle(color: theme.textMain),
+                        decoration: InputDecoration(
+                          labelText: 'API Endpoint',
+                          labelStyle: TextStyle(color: theme.textSub),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: apiKeyController,
+                        style: TextStyle(color: theme.textMain),
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: 'API Key',
+                          labelStyle: TextStyle(color: theme.textSub),
+                        ),
+                      ),
+                    ],
+                    if (selectedMethod == 'Plus 璐﹀彿') ...<Widget>[
+                      TextField(
+                        controller: accountController,
+                        style: TextStyle(color: theme.textMain),
+                        decoration: InputDecoration(
+                          labelText: 'Plus 璐﹀彿',
+                          labelStyle: TextStyle(color: theme.textSub),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: passwordController,
+                        style: TextStyle(color: theme.textMain),
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: '璐﹀彿瀵嗙爜',
+                          labelStyle: TextStyle(color: theme.textSub),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Text(
+                      '\u5728\u540c\u4e00\u5f39\u7a97\u5185\u9009\u62e9\u65b9\u5f0f\u5e76\u914d\u7f6e\u5b8c\u6210\u540e\uff0c\u76f4\u63a5\u6267\u884c\u6388\u6743\u63a5\u5165\u3002',
+                      style: TextStyle(color: theme.textSub, fontSize: 12),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: <Widget>[
+                        TextButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          child: const Text('\u53d6\u6d88'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () {
+                            if (selectedMethod == 'API Key' &&
+                                apiKeyController.text.trim().isEmpty) {
+                              ScaffoldMessenger.of(pageContext).showSnackBar(
+                                const SnackBar(
+                                  content: Text('璇峰～鍐?API Key'),
+                                ),
+                              );
+                              return;
+                            }
+                            if (selectedMethod == 'Plus 璐﹀彿' &&
+                                (accountController.text.trim().isEmpty ||
+                                    passwordController.text.trim().isEmpty)) {
+                              ScaffoldMessenger.of(pageContext).showSnackBar(
+                                const SnackBar(
+                                  content: Text('璇峰～鍐?Plus 璐﹀彿鍜屽瘑鐮?'),
+                                ),
+                              );
+                              return;
+                            }
+                            setState(() {
+                              final int index = _modelVendorItems.indexWhere(
+                                (_ModelVendor item) => item.rank == vendor.rank,
+                              );
+                              if (index >= 0) {
+                                _modelVendorItems[index] =
+                                    _modelVendorItems[index].copyWith(
+                                  status: _ModelAccessStatus.connected,
+                                );
+                              }
+                            });
+                            Navigator.of(dialogContext).pop();
+                            ScaffoldMessenger.of(pageContext).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '${vendor.name} \u5df2\u901a\u8fc7 $selectedMethod \u5b8c\u6210\u63a5\u5165',
+                                ),
+                              ),
+                            );
+                          },
+                          child: const Text('\u5b8c\u6210\u63a5\u5165'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    endpointController.dispose();
+    apiKeyController.dispose();
+    accountController.dispose();
+    passwordController.dispose();
+  }
+
+  _ModelStatusStyle _modelStatusStyle(
+    HomeThemeStyle theme,
+    _ModelAccessStatus status,
+  ) {
+    switch (status) {
+      case _ModelAccessStatus.connected:
+        return _ModelStatusStyle(
+          label: '\u5df2\u63a5\u5165',
+          fg: const Color(0xFF49DBA1),
+          bg: const Color(0x1F49DBA1),
+        );
+      case _ModelAccessStatus.planned:
+        return _ModelStatusStyle(
+          label: '\u5f85\u63a5\u5165',
+          fg: const Color(0xFFF5B85A),
+          bg: const Color(0x1FF5B85A),
+        );
+      case _ModelAccessStatus.disconnected:
+        return _ModelStatusStyle(
+          label: '\u672a\u63a5\u5165',
+          fg: const Color(0xFFF07E7E),
+          bg: const Color(0x1FF07E7E),
+        );
+    }
+  }
+
+  void _addTask(HomeThemeStyle theme) {
+    final DateTime now = DateTime.now();
+    final String mm = now.month.toString().padLeft(2, '0');
+    final String dd = now.day.toString().padLeft(2, '0');
+    final String hh = now.hour.toString().padLeft(2, '0');
+    final String mi = now.minute.toString().padLeft(2, '0');
+    setState(() {
+      _taskItems.insert(
+        0,
+        _TaskItem(
+          id: 'task_${now.microsecondsSinceEpoch}',
+          name: '鏂板缓浠诲姟',
+          vendor: 'OpenAI',
+          model: 'gpt-5.4',
+          checklist: '',
+          description: '璇风偣鍑荤紪杈戝畬鍠勪换鍔￠厤缃?',
+          runAt: '${now.year}-$mm-$dd $hh:$mi',
+          status: 'pending',
+          colorValue: theme.accentColor.value,
+        ),
+      );
+    });
+  }
+
+  Widget _buildTaskCard(HomeThemeStyle theme, _TaskItem task) {
+    final Color cardColor = Color(task.colorValue);
+    final bool darkBg = cardColor.computeLuminance() < 0.5;
+    final Color primaryText =
+        darkBg ? const Color(0xFFF3F7FB) : const Color(0xFF12161A);
+    final Color secondaryText =
+        darkBg ? const Color(0xFFD4E0EA) : const Color(0xFF3D4752);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.panelEdge),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      task.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: primaryText,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${task.vendor} -> ${task.model}',
+                      style: TextStyle(color: secondaryText, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _taskStatusBackground(task.status),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: _taskStatusColor(task.status)),
+                ),
+                child: Text(
+                  _taskStatusLabel(task.status),
+                  style: TextStyle(
+                    color: _taskStatusColor(task.status),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            task.description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: primaryText, height: 1.35),
+          ),
+          const Spacer(),
+          Text(
+            '鎵ц鏃堕棿: ${task.runAt}',
+            style: TextStyle(color: secondaryText, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              _taskIconButton(
+                icon: Icons.visibility_outlined,
+                tooltip: '鏌ョ湅',
+                iconColor: primaryText,
+                onPressed: () => _viewTask(task, theme),
+              ),
+              const SizedBox(width: 8),
+              _taskIconButton(
+                icon: Icons.edit_outlined,
+                tooltip: '缂栬緫',
+                iconColor: primaryText,
+                onPressed: () => _editTask(task, theme),
+              ),
+              const SizedBox(width: 8),
+              _taskIconButton(
+                icon: Icons.delete_outline,
+                tooltip: '鍒犻櫎',
+                iconColor: primaryText,
+                onPressed: () => _deleteTask(task),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _taskIconButton({
+    required IconData icon,
+    required String tooltip,
+    required Color iconColor,
+    required VoidCallback onPressed,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: 30,
+          height: 30,
+          child: Icon(icon, color: iconColor, size: 18),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _viewTask(_TaskItem task, HomeThemeStyle theme) async {
+    final List<_TaskExecutionRecord> records = _buildTaskExecutionRecords(task);
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final Size screen = MediaQuery.of(dialogContext).size;
+        return Dialog(
+          backgroundColor: theme.panelColor,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          child: SizedBox(
+            width: screen.width * 0.5,
+            height: screen.height * 0.7,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Expanded(
+                    flex: 79,
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: theme.popupBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: theme.panelEdge),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              task.name,
+                              style: TextStyle(
+                                color: theme.textMain,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '妯″瀷: ${task.vendor} -> ${task.model}',
+                              style: TextStyle(color: theme.textSub),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '鎵ц鏃堕棿: ${task.runAt}',
+                              style: TextStyle(color: theme.textSub),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '鐘舵€? ${_taskStatusLabel(task.status)}',
+                              style: TextStyle(
+                                  color: _taskStatusColor(task.status)),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              '鎻忚堪',
+                              style: TextStyle(
+                                color: theme.textMain,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(task.description,
+                                style: TextStyle(color: theme.textSub)),
+                            const SizedBox(height: 12),
+                            Text(
+                              '浠诲姟娓呭崟',
+                              style: TextStyle(
+                                color: theme.textMain,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: theme.panelColor,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: theme.panelEdge),
+                              ),
+                              child: Text(
+                                task.checklist,
+                                style: TextStyle(
+                                  color: theme.textSub,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 20,
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: theme.popupBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: theme.panelEdge),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '鎵ц璁板綍',
+                            style: TextStyle(
+                              color: theme.textMain,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: ListView.builder(
+                              itemCount: records.length,
+                              itemBuilder: (BuildContext context, int index) {
+                                final _TaskExecutionRecord record =
+                                    records[index];
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: theme.panelColor,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: theme.panelEdge),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Row(
+                                        children: <Widget>[
+                                          Container(
+                                            width: 7,
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              color: _taskStatusColor(
+                                                  record.status),
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              _taskStatusLabel(record.status),
+                                              style: TextStyle(
+                                                color: theme.textMain,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        record.time,
+                                        style: TextStyle(
+                                            color: theme.textSub, fontSize: 11),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        record.detail,
+                                        style: TextStyle(
+                                            color: theme.textSub, fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<_TaskExecutionRecord> _buildTaskExecutionRecords(_TaskItem task) {
+    switch (task.status) {
+      case 'running':
+        return <_TaskExecutionRecord>[
+          const _TaskExecutionRecord(
+              '2026-03-26 17:58', 'running', '浠诲姟宸插惎鍔紝姝ｅ湪鎷夊彇杈撳叆鏁版嵁'),
+          const _TaskExecutionRecord('2026-03-26 17:59', 'running', '妯″瀷鎺ㄧ悊澶勭悊涓?'),
+          const _TaskExecutionRecord('2026-03-26 18:00', 'pending', '绛夊緟杈撳嚭鍐欏叆'),
+        ];
+      case 'success':
+        return <_TaskExecutionRecord>[
+          const _TaskExecutionRecord('2026-03-24 08:57', 'running', '浠诲姟寮€濮嬫墽琛?'),
+          const _TaskExecutionRecord('2026-03-24 08:59', 'running', '鏁版嵁娓呮礂瀹屾垚'),
+          const _TaskExecutionRecord('2026-03-24 09:00', 'success', '浠诲姟鎵ц鎴愬姛'),
+        ];
+      case 'failed':
+        return <_TaskExecutionRecord>[
+          const _TaskExecutionRecord('2026-03-25 18:01', 'running', '浠诲姟宸插惎鍔?'),
+          const _TaskExecutionRecord(
+              '2026-03-25 18:02', 'failed', '璋冪敤妯″瀷瓒呮椂锛屼换鍔″け璐?'),
+        ];
+      default:
+        return <_TaskExecutionRecord>[
+          _TaskExecutionRecord(task.runAt, 'pending', '浠诲姟绛夊緟璋冨害鎵ц'),
+        ];
+    }
+  }
+
+  Future<void> _deleteTask(_TaskItem task) async {
+    final bool? sure = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('鍒犻櫎浠诲姟'),
+          content: Text('纭鍒犻櫎鈥?{task.name}鈥濓紵'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('鍙栨秷'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('鍒犻櫎'),
+            ),
+          ],
+        );
+      },
+    );
+    if (sure == true) {
+      setState(() {
+        _taskItems.removeWhere((_TaskItem item) => item.id == task.id);
+      });
+    }
+  }
+
+  Future<void> _editTask(_TaskItem task, HomeThemeStyle theme) async {
+    final TextEditingController nameController =
+        TextEditingController(text: task.name);
+    final TextEditingController checklistController =
+        TextEditingController(text: task.checklist);
+    final TextEditingController descController =
+        TextEditingController(text: task.description);
+    final TextEditingController runAtController =
+        TextEditingController(text: task.runAt);
+
+    String selectedVendor = task.vendor;
+    List<String> availableModels =
+        _providerModels[selectedVendor] ?? const <String>[];
+    String selectedModel = availableModels.contains(task.model)
+        ? task.model
+        : (availableModels.isNotEmpty ? availableModels.first : task.model);
+    Color selectedColor = Color(task.colorValue);
+
+    final _TaskItem? edited = await showDialog<_TaskItem>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            final InputDecorationTheme inputTheme = InputDecorationTheme(
+              filled: true,
+              fillColor: theme.popupBg,
+              labelStyle: TextStyle(color: theme.textSub),
+              hintStyle: TextStyle(color: theme.textSub.withValues(alpha: 0.8)),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: theme.panelEdge),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: theme.accentColor),
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: theme.panelEdge),
+              ),
+            );
+
+            return AlertDialog(
+              backgroundColor: theme.panelColor,
+              title: Text('缂栬緫浠诲姟', style: TextStyle(color: theme.textMain)),
+              content: SizedBox(
+                width: 640,
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    inputDecorationTheme: inputTheme,
+                    textSelectionTheme: TextSelectionThemeData(
+                      cursorColor: theme.accentColor,
+                      selectionColor: theme.accentColor.withValues(alpha: 0.28),
+                      selectionHandleColor: theme.accentColor,
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        TextField(
+                          controller: nameController,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: const InputDecoration(labelText: '鍚嶇О'),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                value: selectedVendor,
+                                style: TextStyle(color: theme.textMain),
+                                dropdownColor: theme.panelColor,
+                                items: _providerModels.keys
+                                    .map(
+                                      (String provider) =>
+                                          DropdownMenuItem<String>(
+                                        value: provider,
+                                        child: Text(provider,
+                                            style: TextStyle(
+                                                color: theme.textMain)),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (String? value) {
+                                  if (value == null) return;
+                                  setDialogState(() {
+                                    selectedVendor = value;
+                                    availableModels = _providerModels[value] ??
+                                        const <String>[];
+                                    selectedModel = availableModels.isNotEmpty
+                                        ? availableModels.first
+                                        : '';
+                                  });
+                                },
+                                decoration:
+                                    const InputDecoration(labelText: '鍘傚晢'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                value: selectedModel.isEmpty
+                                    ? null
+                                    : selectedModel,
+                                style: TextStyle(color: theme.textMain),
+                                dropdownColor: theme.panelColor,
+                                items: availableModels
+                                    .map(
+                                      (String model) =>
+                                          DropdownMenuItem<String>(
+                                        value: model,
+                                        child: Text(model,
+                                            style: TextStyle(
+                                                color: theme.textMain)),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (String? value) {
+                                  if (value == null) return;
+                                  setDialogState(() {
+                                    selectedModel = value;
+                                  });
+                                },
+                                decoration:
+                                    const InputDecoration(labelText: '妯″瀷'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: checklistController,
+                          minLines: 3,
+                          maxLines: 5,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: const InputDecoration(labelText: '浠诲姟娓呭崟'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: descController,
+                          minLines: 2,
+                          maxLines: 4,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: const InputDecoration(labelText: '鎻忚堪'),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: runAtController,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: const InputDecoration(
+                            labelText: '鎵ц鏃堕棿',
+                            hintText: '渚嬪: 2026-03-26 18:00',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: <Widget>[
+                            Text('浠诲姟鍗＄墖棰滆壊',
+                                style: TextStyle(color: theme.textSub)),
+                            const Spacer(),
+                            InkWell(
+                              onTap: () async {
+                                final Color? picked =
+                                    await _pickTaskColor(selectedColor, theme);
+                                if (picked == null) return;
+                                setDialogState(() {
+                                  selectedColor = picked;
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                width: 44,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: selectedColor,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: theme.panelEdge),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(_colorToHex(selectedColor),
+                                style: TextStyle(color: theme.textSub)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: Text('鍙栨秷', style: TextStyle(color: theme.textSub)),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop(
+                      task.copyWith(
+                        name: nameController.text.trim(),
+                        vendor: selectedVendor,
+                        model: selectedModel,
+                        checklist: checklistController.text.trim(),
+                        description: descController.text.trim(),
+                        runAt: runAtController.text.trim(),
+                        colorValue: selectedColor.value,
+                      ),
+                    );
+                  },
+                  child: Text('淇濆瓨', style: TextStyle(color: theme.frameColor)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (edited == null) return;
+    final int idx =
+        _taskItems.indexWhere((_TaskItem item) => item.id == task.id);
+    if (idx < 0) return;
+    setState(() {
+      _taskItems[idx] = edited;
+    });
+  }
+
+  Future<Color?> _pickTaskColor(Color initial, HomeThemeStyle theme) async {
+    double red = initial.red.toDouble();
+    double green = initial.green.toDouble();
+    double blue = initial.blue.toDouble();
+    return showDialog<Color>(
+      context: context,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            final Color preview = Color.fromRGBO(
+              red.round(),
+              green.round(),
+              blue.round(),
+              1,
+            );
+            return AlertDialog(
+              backgroundColor: theme.panelColor,
+              title: Text('閫夋嫨棰滆壊', style: TextStyle(color: theme.textMain)),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: double.infinity,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: preview,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: theme.panelEdge),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(_colorToHex(preview),
+                        style: TextStyle(color: theme.textSub)),
+                    const SizedBox(height: 8),
+                    _channelSlider(
+                      'R',
+                      red,
+                      const Color(0xFFE45757),
+                      (double value) => setDialogState(() => red = value),
+                    ),
+                    _channelSlider(
+                      'G',
+                      green,
+                      const Color(0xFF37C285),
+                      (double value) => setDialogState(() => green = value),
+                    ),
+                    _channelSlider(
+                      'B',
+                      blue,
+                      const Color(0xFF4B93FF),
+                      (double value) => setDialogState(() => blue = value),
+                    ),
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('鍙栨秷'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(preview),
+                  child: const Text('纭畾'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _channelSlider(
+    String label,
+    double value,
+    Color activeColor,
+    ValueChanged<double> onChanged,
+  ) {
+    return Row(
+      children: <Widget>[
+        SizedBox(width: 22, child: Text(label)),
+        Expanded(
+          child: Slider(
+            min: 0,
+            max: 255,
+            value: value.clamp(0, 255),
+            activeColor: activeColor,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 32,
+          child: Text(
+            value.round().toString(),
+            textAlign: TextAlign.right,
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _taskStatusLabel(String status) {
+    switch (status) {
+      case 'running':
+        return '鎵ц涓?;
+      case 'success':
+        return '宸插畬鎴?;
+      case 'failed':
+        return '澶辫触';
+      default:
+        return '寰呮墽琛?;
+    }
+  }
+
+  Color _taskStatusColor(String status) {
+    switch (status) {
+      case 'running':
+        return const Color(0xFF7AC7FF);
+      case 'success':
+        return const Color(0xFF93EFBF);
+      case 'failed':
+        return const Color(0xFFFFB4B4);
+      default:
+        return const Color(0xFFF2C878);
+    }
+  }
+
+  Color _taskStatusBackground(String status) {
+    switch (status) {
+      case 'running':
+        return const Color(0xFF1E3C4D);
+      case 'success':
+        return const Color(0xFF1F4335);
+      case 'failed':
+        return const Color(0xFF532731);
+      default:
+        return const Color(0xFF4B3C21);
+    }
+  }
+
+  String _colorToHex(Color color) {
+    final String hex = color.value.toRadixString(16).toUpperCase();
+    return '#${hex.substring(2)}';
+  }
+
+  Future<void> _pickSettingsAvatar() async {
+    final Uint8List? bytes = await _pickSingleImage();
+    if (!mounted || bytes == null) return;
+    setState(() {
+      _settingsAvatarBytes = bytes;
+    });
+  }
+
+  Future<void> _saveSettings(HomeThemeStyle theme) async {
+    final FormState? form = _settingsFormKey.currentState;
+    if (form == null || !form.validate()) return;
+
+    final String newPassword = _newPasswordController.text.trim();
+    final String confirmPassword = _confirmPasswordController.text.trim();
+    if (newPassword.isNotEmpty && newPassword != confirmPassword) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('涓ゆ杈撳叆鐨勬柊瀵嗙爜涓嶄竴鑷?')),
+      );
+      return;
+    }
+
+    setState(() {
+      _savingSettings = true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (!mounted) return;
+    setState(() {
+      _savingSettings = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('閰嶇疆宸蹭繚瀛?')),
+    );
+  }
+
+  Widget _buildSettingsPage(HomeThemeStyle theme) {
+    return SingleChildScrollView(
+      child: Form(
+        key: _settingsFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '涓汉閰嶇疆',
+              style: TextStyle(
+                color: theme.textMain,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '绠＄悊澶村儚銆佹樀绉般€侀偖绠卞拰瀵嗙爜淇℃伅',
+              style: TextStyle(color: theme.textSub),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.popupBg,
+                border: Border.all(color: theme.panelEdge),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: <Widget>[
+                  CircleAvatar(
+                    radius: 34,
+                    backgroundColor: theme.avatarBg,
+                    backgroundImage: _settingsAvatarBytes == null
+                        ? null
+                        : MemoryImage(_settingsAvatarBytes!),
+                    child: _settingsAvatarBytes == null
+                        ? const Text(
+                            'O',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '澶村儚',
+                          style: TextStyle(
+                            color: theme.textMain,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '寤鸿涓婁紶 1:1 鍥剧墖锛屽ぇ灏忎笉瓒呰繃 2MB',
+                          style: TextStyle(color: theme.textSub, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _pickSettingsAvatar,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.textMain,
+                      side: BorderSide(color: theme.panelEdge),
+                    ),
+                    icon: const Icon(Icons.upload_rounded, size: 16),
+                    label: const Text('涓婁紶'),
+                  ),
+                  const SizedBox(width: 8),
+                  if (_settingsAvatarBytes != null)
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _settingsAvatarBytes = null;
+                        });
+                      },
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFFD1767E),
+                      ),
+                      child: const Text('绉婚櫎'),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.popupBg,
+                border: Border.all(color: theme.panelEdge),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '鍩虹淇℃伅',
+                    style: TextStyle(
+                      color: theme.textMain,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _nicknameController,
+                    style: TextStyle(color: theme.textMain),
+                    decoration: _settingsInputDecoration(
+                      theme,
+                      label: '鏄电О',
+                      hint: '璇疯緭鍏ユ樀绉?',
+                      prefixIcon: Icons.badge_outlined,
+                    ),
+                    validator: (String? value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return '鏄电О涓嶈兘涓虹┖';
+                      }
+                      if (value.trim().length > 32) {
+                        return '鏄电О闀垮害涓嶈兘瓒呰繃32';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    style: TextStyle(color: theme.textMain),
+                    decoration: _settingsInputDecoration(
+                      theme,
+                      label: '閭',
+                      hint: '璇疯緭鍏ラ偖绠?',
+                      prefixIcon: Icons.mail_outline_rounded,
+                    ),
+                    validator: (String? value) {
+                      final String text = (value ?? '').trim();
+                      if (text.isEmpty) return '閭涓嶈兘涓虹┖';
+                      const String emailPattern =
+                          r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$';
+                      if (!RegExp(emailPattern).hasMatch(text)) {
+                        return '閭鏍煎紡涓嶆纭?;
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.popupBg,
+                border: Border.all(color: theme.panelEdge),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '瀵嗙爜',
+                    style: TextStyle(
+                      color: theme.textMain,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _currentPasswordController,
+                    obscureText: !_showCurrentPassword,
+                    style: TextStyle(color: theme.textMain),
+                    decoration: _settingsInputDecoration(
+                      theme,
+                      label: '褰撳墠瀵嗙爜',
+                      hint: '鐣欑┖琛ㄧず涓嶄慨鏀?',
+                      prefixIcon: Icons.lock_outline_rounded,
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            _showCurrentPassword = !_showCurrentPassword;
+                          });
+                        },
+                        icon: Icon(
+                          _showCurrentPassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: theme.textSub,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _newPasswordController,
+                    obscureText: !_showNewPassword,
+                    style: TextStyle(color: theme.textMain),
+                    decoration: _settingsInputDecoration(
+                      theme,
+                      label: '鏂板瘑鐮?',
+                      hint: '鑷冲皯 8 浣?',
+                      prefixIcon: Icons.enhanced_encryption_outlined,
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            _showNewPassword = !_showNewPassword;
+                          });
+                        },
+                        icon: Icon(
+                          _showNewPassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: theme.textSub,
+                        ),
+                      ),
+                    ),
+                    validator: (String? value) {
+                      final String text = (value ?? '').trim();
+                      if (text.isNotEmpty && text.length < 8) {
+                        return '鏂板瘑鐮佽嚦灏?8 浣?;
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _confirmPasswordController,
+                    obscureText: !_showConfirmPassword,
+                    style: TextStyle(color: theme.textMain),
+                    decoration: _settingsInputDecoration(
+                      theme,
+                      label: '纭鏂板瘑鐮?',
+                      hint: '鍐嶆杈撳叆鏂板瘑鐮?',
+                      prefixIcon: Icons.password_rounded,
+                      suffixIcon: IconButton(
+                        onPressed: () {
+                          setState(() {
+                            _showConfirmPassword = !_showConfirmPassword;
+                          });
+                        },
+                        icon: Icon(
+                          _showConfirmPassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: theme.textSub,
+                        ),
+                      ),
+                    ),
+                    validator: (String? value) {
+                      final String text = (value ?? '').trim();
+                      if (text.isNotEmpty &&
+                          text != _newPasswordController.text.trim()) {
+                        return '涓ゆ杈撳叆鐨勬柊瀵嗙爜涓嶄竴鑷?;
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: <Widget>[
+                ElevatedButton.icon(
+                  onPressed: _savingSettings
+                      ? null
+                      : () {
+                          _saveSettings(theme);
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: theme.accentColor,
+                    foregroundColor: theme.frameColor.computeLuminance() > 0.5
+                        ? const Color(0xFF111318)
+                        : Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                  ),
+                  icon: _savingSettings
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined, size: 16),
+                  label: Text(_savingSettings ? '淇濆瓨涓?..' : '淇濆瓨閰嶇疆'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _settingsInputDecoration(
+    HomeThemeStyle theme, {
+    required String label,
+    required String hint,
+    required IconData prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: TextStyle(color: theme.textSub),
+      hintStyle: TextStyle(color: theme.textSub.withValues(alpha: 0.75)),
+      prefixIcon: Icon(prefixIcon, size: 18, color: theme.textSub),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: theme.panelColor,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: theme.panelEdge),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: theme.panelEdge),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: theme.accentColor),
+      ),
+    );
+  }
+
+  Widget _buildPlaceholder(HomeThemeStyle theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          '椤甸潰鍐呭',
+          style: TextStyle(
+            color: theme.textMain,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text('鍚庣鐘舵€? $status', style: TextStyle(color: theme.textSub)),
+        const SizedBox(height: 20),
+        _buildThemePreview(theme),
+      ],
+    );
+  }
+
+  Widget _buildDashboard(HomeThemeStyle theme) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '妯″瀷杩愯惀浠〃鐩?',
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '鑼冨洿: 鏈€杩?24 灏忔椂 | 鍚庣鐘舵€? $status',
+            style: TextStyle(color: theme.textSub),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: <Widget>[
+              _metricCard(
+                  theme, 'Token 娑堣€?', '196.56M', '杈撳叆 132.8M | 杈撳嚭 63.76M'),
+              _metricCard(theme, '璇锋眰娆℃暟', '14,800', '鎴愬姛 14,638 | 澶辫触 162'),
+              _metricCard(theme, '骞冲潎 RPM', '10.28', '24h 瓒嬪娍 +9.4%'),
+              _metricCard(theme, '骞冲潎 TPM', '136.5K', 'Token 瓒嬪娍 +12.8%'),
+              _metricCard(theme, '寤惰繜', '842 ms', 'P95 1,820 ms'),
+              _metricCard(theme, '鍙敤鎬?', '98.91%', '閿欒鐜?1.09% | 缂撳瓨鍛戒腑 35.4%'),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: <Widget>[
+              _shareCard(theme, '鎺ュ叆鍘傚晢鍗犳瘮', _providerShares),
+              _modelPieCard(theme, '妯″瀷浣跨敤鍗犳瘮', _modelShares),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _alertsCard(theme),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricCard(
+    HomeThemeStyle theme,
+    String title,
+    String value,
+    String subtitle,
+  ) {
+    return Container(
+      width: 280,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.popupBg,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            title,
+            style: TextStyle(
+              color: theme.textSub,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(subtitle, style: TextStyle(color: theme.textSub, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  Widget _shareCard(
+    HomeThemeStyle theme,
+    String title,
+    List<_ShareItem> items,
+  ) {
+    final int total =
+        items.fold<int>(0, (int sum, _ShareItem e) => sum + e.requests);
+    return Container(
+      width: 430,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.popupBg,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            title,
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...items.map((item) {
+            final double ratio = total == 0 ? 0 : item.requests / total;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Column(
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(item.name,
+                            style: TextStyle(color: theme.textMain)),
+                      ),
+                      Text(
+                        '${(ratio * 100).toStringAsFixed(1)}%',
+                        style: TextStyle(color: theme.textSub),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      minHeight: 8,
+                      value: ratio,
+                      backgroundColor: theme.frameColor,
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(theme.accentColor),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _modelPieCard(
+    HomeThemeStyle theme,
+    String title,
+    List<_ShareItem> items,
+  ) {
+    const List<Color> colors = <Color>[
+      Color(0xFF4C9AFF),
+      Color(0xFF37D39A),
+      Color(0xFFF6C14E),
+      Color(0xFFEA5A8E),
+      Color(0xFF8E7DF2),
+      Color(0xFF3DD5E7),
+      Color(0xFFFF8C42),
+      Color(0xFFA4B2C7),
+    ];
+    final int total =
+        items.fold<int>(0, (int sum, _ShareItem e) => sum + e.requests);
+    final List<_PieSlice> slices = <_PieSlice>[
+      for (int i = 0; i < items.length; i++)
+        _PieSlice(
+          label: items[i].name,
+          ratio: total == 0 ? 0 : items[i].requests / total,
+          color: colors[i % colors.length],
+        ),
+    ];
+
+    return Container(
+      width: 430,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.popupBg,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            title,
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SizedBox(
+                width: 180,
+                height: 180,
+                child: CustomPaint(
+                  painter: _PieChartPainter(
+                      slices: slices, emptyColor: theme.frameColor),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  children: slices
+                      .map(
+                        (_PieSlice slice) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: <Widget>[
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: slice.color,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  slice.label,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color: theme.textMain, fontSize: 12),
+                                ),
+                              ),
+                              Text(
+                                '${(slice.ratio * 100).toStringAsFixed(1)}%',
+                                style: TextStyle(
+                                    color: theme.textSub, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _alertsCard(HomeThemeStyle theme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.popupBg,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '鍛婅',
+            style: TextStyle(
+              color: theme.textMain,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ..._alerts.map(
+            (msg) => Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: theme.panelColor,
+                border: Border.all(color: theme.panelEdge),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(msg, style: TextStyle(color: theme.textSub)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemePreview(HomeThemeStyle theme) {
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: <Widget>[
+        _colorChip('鑳屾櫙鑹?', theme.frameColor, theme),
+        _colorChip('鎸夐挳鑹?', theme.accentColor, theme),
+        _colorChip('涓诲瓧浣撹壊', theme.textMain, theme),
+        _colorChip('娆″瓧浣撹壊', theme.textSub, theme),
+      ],
+    );
+  }
+
+  Widget _colorChip(String label, Color color, HomeThemeStyle theme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.popupBg,
+        border: Border.all(color: theme.panelEdge),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(color: theme.panelEdge),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(label, style: TextStyle(color: theme.textMain, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAvatarMenu() async {
+    final BuildContext? anchorContext = _avatarAnchorKey.currentContext;
+    if (anchorContext == null) return;
+
+    final RenderBox anchor = anchorContext.findRenderObject()! as RenderBox;
+    final RenderBox overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final Offset offset = anchor.localToGlobal(Offset.zero, ancestor: overlay);
+
+    final String? selected = await showMenu<String>(
+      context: context,
+      color: _currentTheme.popupBg,
+      elevation: 10,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: _currentTheme.panelEdge),
+      ),
+      position: RelativeRect.fromLTRB(
+        offset.dx + anchor.size.width + 10,
+        offset.dy,
+        overlay.size.width - (offset.dx + anchor.size.width),
+        overlay.size.height - offset.dy,
+      ),
+      items: <PopupMenuEntry<String>>[
+        _popupItem('notice', Icons.notifications_none_rounded, '閫氱煡'),
+        _popupItem('theme', Icons.palette_outlined, '涓婚'),
+        _popupItem('lang', Icons.translate_rounded, '璇█'),
+        _popupItem('settings', Icons.settings_rounded, '璁剧疆'),
+      ],
+    );
+
+    if (!mounted || selected == null) return;
+    if (selected == 'theme') {
+      await _showThemePicker();
+    }
+  }
+
+  PopupMenuItem<String> _popupItem(String value, IconData icon, String label) {
+    return PopupMenuItem<String>(
+      value: value,
+      child: Row(
+        children: <Widget>[
+          Icon(icon, color: _currentTheme.popupIcon, size: 18),
+          const SizedBox(width: 10),
+          Text(label, style: TextStyle(color: _currentTheme.popupText)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showThemePicker() async {
+    final HomeThemeStyle? selectedTheme = await showDialog<HomeThemeStyle>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return Dialog(
+          backgroundColor: _currentTheme.popupBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: _currentTheme.panelEdge),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: 760,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '閫夋嫨涓婚',
+                    style: TextStyle(
+                      color: _currentTheme.textMain,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: homeThemeStyles
+                            .map(
+                              (HomeThemeStyle theme) => _buildThemeSelectCard(
+                                theme: theme,
+                                selected: theme.key == _currentTheme.key,
+                                onConfirm: () =>
+                                    Navigator.of(dialogContext).pop(theme),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (!mounted || selectedTheme == null) return;
+
+    setState(() {
+      _currentTheme = selectedTheme;
+    });
+  }
+
+  Widget _buildThemeSelectCard({
+    required HomeThemeStyle theme,
+    required bool selected,
+    required VoidCallback onConfirm,
+  }) {
+    return Container(
+      width: 170,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: theme.frameColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? theme.accentColor : theme.panelEdge,
+          width: selected ? 2 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Container(
+            height: 58,
+            decoration: BoxDecoration(
+              color: theme.panelColor,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: theme.panelEdge),
+            ),
+            child: Row(
+              children: <Widget>[
+                const SizedBox(width: 8),
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: theme.frameColor,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: theme.panelEdge),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: theme.accentColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Aa',
+                    style: TextStyle(
+                      color: theme.textMain,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            theme.label,
+            style: TextStyle(
+              color: theme.accentColor,
+              fontWeight: FontWeight.w700,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: onConfirm,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.accentColor,
+                foregroundColor: theme.frameColor.computeLuminance() > 0.5
+                    ? const Color(0xFF101214)
+                    : Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              child: const Text('纭'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuItem {
+  const _MenuItem({
+    required this.icon,
+    required this.title,
+    this.level = 0,
+  });
+
+  final IconData icon;
+  final String title;
+  final int level;
+}
+
+class _ShareItem {
+  const _ShareItem(this.name, this.requests);
+
+  final String name;
+  final int requests;
+}
+
+class _MockChatResponse {
+  const _MockChatResponse({
+    required this.id,
+    required this.object,
+    required this.createdAt,
+    required this.sessions,
+  });
+
+  final String id;
+  final String object;
+  final String createdAt;
+  final List<_MockSession> sessions;
+}
+
+class _MockSession {
+  const _MockSession({
+    required this.id,
+    required this.title,
+    this.conversationStyle = '骞宠　',
+    required this.agents,
+    this.flowLinks = const <_FlowLinkDraft>[],
+    this.flowPositions = const <String, Offset>{},
+    required this.messages,
+    required this.thoughtSteps,
+  });
+
+  final String id;
+  final String title;
+  final String conversationStyle;
+  final List<_SessionAgent> agents;
+  final List<_FlowLinkDraft> flowLinks;
+  final Map<String, Offset> flowPositions;
+  final List<_SessionMessage> messages;
+  final List<_ThoughtStep> thoughtSteps;
+
+  _MockSession copyWith({
+    String? id,
+    String? title,
+    String? conversationStyle,
+    List<_SessionAgent>? agents,
+    List<_FlowLinkDraft>? flowLinks,
+    Map<String, Offset>? flowPositions,
+    List<_SessionMessage>? messages,
+    List<_ThoughtStep>? thoughtSteps,
+  }) {
+    return _MockSession(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      conversationStyle: conversationStyle ?? this.conversationStyle,
+      agents: agents ?? this.agents,
+      flowLinks: flowLinks ?? this.flowLinks,
+      flowPositions: flowPositions ?? this.flowPositions,
+      messages: messages ?? this.messages,
+      thoughtSteps: thoughtSteps ?? this.thoughtSteps,
+    );
+  }
+}
+
+class _SessionAgent {
+  const _SessionAgent({
+    required this.id,
+    required this.name,
+    required this.role,
+    required this.model,
+    required this.avatar,
+    this.avatarImageBytes,
+    this.provider = '',
+    this.prompt = '',
+  });
+
+  final String id;
+  final String name;
+  final String role;
+  final String model;
+  final String avatar;
+  final Uint8List? avatarImageBytes;
+  final String provider;
+  final String prompt;
+}
+
+class _SessionMessage {
+  const _SessionMessage({
+    required this.id,
+    required this.role,
+    required this.agentId,
+    required this.content,
+    required this.time,
+    required this.tokenUsage,
+  });
+
+  final String id;
+  final String role;
+  final String agentId;
+  final String content;
+  final String time;
+  final int tokenUsage;
+}
+
+class _ThoughtStep {
+  const _ThoughtStep({
+    required this.id,
+    required this.agentId,
+    required this.title,
+    required this.detail,
+    required this.status,
+    required this.duration,
+  });
+
+  final String id;
+  final String agentId;
+  final String title;
+  final String detail;
+  final String status;
+  final String duration;
+}
+
+class _ChatMessage {
+  const _ChatMessage({
+    required this.role,
+    required this.content,
+    required this.time,
+    required this.model,
+    required this.agentName,
+    required this.avatar,
+    this.avatarImageBytes,
+    required this.tokenCount,
+  });
+  final String role;
+  final String content;
+  final String time;
+  final String model;
+  final String agentName;
+  final String avatar;
+  final Uint8List? avatarImageBytes;
+  final int tokenCount;
+}
+
+class _NewSessionDraft {
+  const _NewSessionDraft({
+    required this.title,
+    required this.conversationStyle,
+    required this.agents,
+    required this.flowLinks,
+    required this.flowPositions,
+  });
+
+  final String title;
+  final String conversationStyle;
+  final List<_NewAgentDraft> agents;
+  final List<_FlowLinkDraft> flowLinks;
+  final Map<String, Offset> flowPositions;
+}
+
+class _NewAgentDraft {
+  _NewAgentDraft({
+    required this.draftId,
+    required this.name,
+    required this.avatar,
+    required this.avatarImageBytes,
+    required this.provider,
+    required this.model,
+    required this.duty,
+    required this.prompt,
+  });
+
+  final String draftId;
+  String name;
+  String avatar;
+  Uint8List? avatarImageBytes;
+  String provider;
+  String model;
+  String duty;
+  String prompt;
+
+  _NewAgentDraft copy() {
+    return _NewAgentDraft(
+      draftId: draftId,
+      name: name,
+      avatar: avatar,
+      avatarImageBytes: avatarImageBytes,
+      provider: provider,
+      model: model,
+      duty: duty,
+      prompt: prompt,
+    );
+  }
+}
+
+class _FlowLinkDraft {
+  const _FlowLinkDraft({
+    required this.fromId,
+    required this.toId,
+  });
+
+  final String fromId;
+  final String toId;
+
+  _FlowLinkDraft copy() {
+    return _FlowLinkDraft(fromId: fromId, toId: toId);
+  }
+}
+
+class _PendingAttachment {
+  const _PendingAttachment({
+    required this.name,
+    required this.bytes,
+    required this.extension,
+    required this.isImage,
+  });
+
+  final String name;
+  final Uint8List? bytes;
+  final String extension;
+  final bool isImage;
+}
+
+class _ExecutionDetail {
+  const _ExecutionDetail({
+    required this.title,
+    required this.detail,
+    required this.status,
+    required this.duration,
+  });
+  final String title;
+  final String detail;
+  final String status;
+  final String duration;
+}
+
+class _TaskItem {
+  const _TaskItem({
+    required this.id,
+    required this.name,
+    required this.vendor,
+    required this.model,
+    required this.checklist,
+    required this.description,
+    required this.runAt,
+    required this.status,
+    required this.colorValue,
+  });
+
+  final String id;
+  final String name;
+  final String vendor;
+  final String model;
+  final String checklist;
+  final String description;
+  final String runAt;
+  final String status;
+  final int colorValue;
+
+  _TaskItem copyWith({
+    String? id,
+    String? name,
+    String? vendor,
+    String? model,
+    String? checklist,
+    String? description,
+    String? runAt,
+    String? status,
+    int? colorValue,
+  }) {
+    return _TaskItem(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      vendor: vendor ?? this.vendor,
+      model: model ?? this.model,
+      checklist: checklist ?? this.checklist,
+      description: description ?? this.description,
+      runAt: runAt ?? this.runAt,
+      status: status ?? this.status,
+      colorValue: colorValue ?? this.colorValue,
+    );
+  }
+}
+
+class _TaskExecutionRecord {
+  const _TaskExecutionRecord(this.time, this.status, this.detail);
+
+  final String time;
+  final String status;
+  final String detail;
+}
+
+enum _ModelAccessStatus {
+  connected,
+  planned,
+  disconnected,
+}
+
+class _ModelVendor {
+  const _ModelVendor({
+    required this.rank,
+    required this.logoText,
+    required this.name,
+    required this.status,
+  });
+
+  final int rank;
+  final String logoText;
+  final String name;
+  final _ModelAccessStatus status;
+
+  _ModelVendor copyWith({
+    int? rank,
+    String? logoText,
+    String? name,
+    _ModelAccessStatus? status,
+  }) {
+    return _ModelVendor(
+      rank: rank ?? this.rank,
+      logoText: logoText ?? this.logoText,
+      name: name ?? this.name,
+      status: status ?? this.status,
+    );
+  }
+}
+
+class _ModelStatusStyle {
+  const _ModelStatusStyle({
+    required this.label,
+    required this.fg,
+    required this.bg,
+  });
+
+  final String label;
+  final Color fg;
+  final Color bg;
+}
+
+class _PieSlice {
+  const _PieSlice({
+    required this.label,
+    required this.ratio,
+    required this.color,
+  });
+
+  final String label;
+  final double ratio;
+  final Color color;
+}
+
+class _PieChartPainter extends CustomPainter {
+  const _PieChartPainter({
+    required this.slices,
+    required this.emptyColor,
+  });
+
+  final List<_PieSlice> slices;
+  final Color emptyColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = Offset(size.width / 2, size.height / 2);
+    final double radius = math.min(size.width, size.height) / 2;
+    final Rect rect = Rect.fromCircle(center: center, radius: radius);
+    final Paint paint = Paint()..style = PaintingStyle.fill;
+
+    double start = -math.pi / 2;
+    final List<_PieSlice> valid = slices.where((s) => s.ratio > 0).toList();
+    if (valid.isEmpty) {
+      paint.color = emptyColor;
+      canvas.drawCircle(center, radius, paint);
+      return;
+    }
+
+    for (final _PieSlice slice in valid) {
+      final double sweep = slice.ratio * math.pi * 2;
+      paint.color = slice.color;
+      canvas.drawArc(rect, start, sweep, true, paint);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PieChartPainter oldDelegate) {
+    return oldDelegate.slices != slices || oldDelegate.emptyColor != emptyColor;
+  }
+}
+
+

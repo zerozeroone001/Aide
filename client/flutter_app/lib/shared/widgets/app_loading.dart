@@ -1,0 +1,1 @@
+﻿import 'package:flutter/widgets.dart'; class AppLoading extends StatelessWidget { const AppLoading({super.key}); @override Widget build(BuildContext context) => const Center(child: Text('Loading...')); }

@@ -1,0 +1,61 @@
+{
+  // 中文: 模板版本号。升级字段时递增。
+  // EN: Schema version for session config.
+  "schema_version": "1.0.0",
+  // 中文: 会话 ID（建议使用短 UUID）。
+  // EN: Session id.
+  "id": "session_001",
+  // 中文: 会话标题。
+  // EN: Session title.
+  "title": "工作流讨论",
+  // 中文: 对话语气（全会话默认）。
+  // EN: Conversation tone/style.
+  "conversationStyle": "简洁干练",
+  // 中文: 主调度 agent 的 id。
+  // EN: Main orchestrator agent id.
+  "orchestratorAgentId": "agent_main",
+  // 中文: 主 agent 当前意图摘要（运行态可变）。
+  // EN: Runtime intent summary.
+  "orchestratorIntent": "",
+  // 中文: 主 agent 推理链路摘要（运行态可变）。
+  // EN: Runtime reasoning chain summary.
+  "orchestratorChain": "",
+  // 中文: 协作链路（source -> target）。
+  // EN: Collaboration links (source to target).
+  "flowLinks": [
+    {
+      "sourceId": "user",
+      "targetId": "agent1"
+    },
+    {
+      "sourceId": "agent1",
+      "targetId": "agent2"
+    }
+  ],
+  // 中文: 画布节点坐标（编辑态缓存）。
+  // EN: Flow node positions on editor canvas.
+  "flowPositions": {
+    "user": {
+      "dx": 0,
+      "dy": 0
+    },
+    "agent1": {
+      "dx": -180,
+      "dy": 120
+    },
+    "agent2": {
+      "dx": 180,
+      "dy": 120
+    }
+  },
+  // 中文: 运行数据引用文件。
+  // EN: Runtime sidecar data files.
+  "runtimeRefs": {
+    "messagesFile": "messages.json",
+    "stepsFile": "steps.json",
+    "agentsFile": "agents.json"
+  },
+  // 中文: 更新时间（ISO-8601）。
+  // EN: Last updated timestamp.
+  "updatedAt": "2026-03-30T00:00:00.000+08:00"
+}
