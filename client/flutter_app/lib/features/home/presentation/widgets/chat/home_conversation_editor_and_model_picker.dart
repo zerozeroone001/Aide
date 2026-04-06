@@ -16,20 +16,20 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
         initialModel: draft.model,
       );
       if (fallback != null) {
-        draft.provider = fallback.channelId;
+        draft.provider = '';
         draft.model = fallback.model;
       }
     }
-    final _ModelChannelModel? selectedModelEntry = _channelModelBySelection(
-      draft.provider,
+    final _ModelPickerOption? selectedModelOption = _modelPickerOptionByModel(
       draft.model,
+      preferredChannelId: draft.provider,
     );
-    final (String statusText, Color statusColor) = selectedModelEntry == null
+    final (String statusText, Color statusColor) = selectedModelOption == null
         ? ('未测试', theme.textSub)
-        : _modelHealthStyle(selectedModelEntry.status);
-    final String latencyText = selectedModelEntry?.latencyMs == null
+        : _modelHealthStyle(selectedModelOption.status);
+    final String latencyText = selectedModelOption?.latencyMs == null
         ? '延迟：未测试'
-        : '延迟：${selectedModelEntry!.latencyMs} ms';
+        : '延迟：${selectedModelOption!.latencyMs} ms';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -131,7 +131,7 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
                         Text(
                           draft.model.trim().isEmpty
                               ? '未选择模型'
-                              : '${_channelName(draft.provider)} 路 ${draft.model}',
+                              : '${draft.model}（自动调度）',
                           style: TextStyle(
                             color: theme.textMain,
                             fontSize: 13,
@@ -293,48 +293,170 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
         );
   }
 
+  List<_ModelPickerOption> _modelPickerOptions({
+    String preferredChannelId = '',
+  }) {
+    if (_modelChannels.isEmpty) {
+      return const <_ModelPickerOption>[];
+    }
+
+    final Map<String, List<_ModelPickerChannelCandidate>> grouped =
+        <String, List<_ModelPickerChannelCandidate>>{};
+    for (final _ModelChannel channel in _modelChannels) {
+      for (final _ModelChannelModel model in channel.models) {
+        final String modelName = model.name.trim();
+        if (modelName.isEmpty) continue;
+        grouped
+            .putIfAbsent(modelName, () => <_ModelPickerChannelCandidate>[])
+            .add(
+              _ModelPickerChannelCandidate(
+                channelId: channel.id,
+                channelName: channel.name.trim().isEmpty
+                    ? channel.id
+                    : channel.name.trim(),
+                status: model.status,
+                latencyMs: model.latencyMs,
+              ),
+            );
+      }
+    }
+
+    final List<_ModelPickerOption> options = <_ModelPickerOption>[];
+    grouped.forEach(
+        (String modelName, List<_ModelPickerChannelCandidate> candidates) {
+      candidates.sort(
+        (_ModelPickerChannelCandidate a, _ModelPickerChannelCandidate b) =>
+            _modelPickerSortCandidate(
+          a,
+          b,
+          preferredChannelId: preferredChannelId,
+        ),
+      );
+
+      final _ModelPickerChannelCandidate best = candidates.firstWhere(
+        (_ModelPickerChannelCandidate item) =>
+            item.status != _ModelMonitorStatus.down,
+        orElse: () => candidates.first,
+      );
+
+      options.add(
+        _ModelPickerOption(
+          model: modelName,
+          bestChannelId: best.channelId,
+          bestChannelName: best.channelName,
+          status: best.status,
+          latencyMs: best.latencyMs,
+          channelIds: candidates
+              .map((_ModelPickerChannelCandidate item) => item.channelId)
+              .toSet()
+              .toList(growable: false),
+        ),
+      );
+    });
+
+    options.sort((_ModelPickerOption a, _ModelPickerOption b) {
+      final int statusDiff =
+          _modelStatusPriority(a.status) - _modelStatusPriority(b.status);
+      if (statusDiff != 0) return statusDiff;
+      final int latencyA = a.latencyMs ?? (1 << 30);
+      final int latencyB = b.latencyMs ?? (1 << 30);
+      if (latencyA != latencyB) return latencyA - latencyB;
+      return a.model.compareTo(b.model);
+    });
+    return options;
+  }
+
+  int _modelPickerSortCandidate(
+    _ModelPickerChannelCandidate a,
+    _ModelPickerChannelCandidate b, {
+    required String preferredChannelId,
+  }) {
+    final int statusDiff =
+        _modelStatusPriority(a.status) - _modelStatusPriority(b.status);
+    if (statusDiff != 0) return statusDiff;
+
+    final int latencyA = a.latencyMs ?? (1 << 30);
+    final int latencyB = b.latencyMs ?? (1 << 30);
+    if (latencyA != latencyB) return latencyA - latencyB;
+
+    final bool aPreferred =
+        preferredChannelId.isNotEmpty && a.channelId == preferredChannelId;
+    final bool bPreferred =
+        preferredChannelId.isNotEmpty && b.channelId == preferredChannelId;
+    if (aPreferred != bPreferred) {
+      return aPreferred ? -1 : 1;
+    }
+
+    return a.channelId.compareTo(b.channelId);
+  }
+
+  _ModelPickerOption? _modelPickerOptionByModel(
+    String model, {
+    String preferredChannelId = '',
+  }) {
+    final String target = model.trim();
+    if (target.isEmpty) return null;
+    return _modelPickerOptions(preferredChannelId: preferredChannelId)
+        .cast<_ModelPickerOption?>()
+        .firstWhere(
+          (_ModelPickerOption? item) => item != null && item.model == target,
+          orElse: () => null,
+        );
+  }
+
+  Future<void> _retestModelAcrossChannels(_ModelPickerOption option) async {
+    for (final String channelId in option.channelIds) {
+      await _runSingleModelTest(
+        channelId: channelId,
+        modelName: option.model,
+        showResultSnackBar: false,
+      );
+    }
+  }
+
   bool _modelSelectionExists(String channelId, String model) {
-    return _channelModelBySelection(channelId, model) != null;
+    final String targetModel = model.trim();
+    if (targetModel.isEmpty) return false;
+    final String normalizedChannel = channelId.trim();
+    if (normalizedChannel.isNotEmpty) {
+      final _ModelChannelModel? exact =
+          _channelModelBySelection(normalizedChannel, targetModel);
+      if (exact != null) return true;
+    }
+    return _modelPickerOptionByModel(targetModel) != null;
   }
 
   _ModelPickerSelection? _resolveModelPickerSelection({
     required String initialChannelId,
     required String initialModel,
   }) {
-    if (_modelChannels.isEmpty) return null;
-    final String modelName = initialModel.trim();
-    final String channelId = initialChannelId.trim().isEmpty
+    final String preferredChannelId = initialChannelId.trim().isEmpty
         ? ''
         : _normalizeProvider(initialChannelId);
-
-    if (modelName.isNotEmpty && channelId.isNotEmpty) {
-      final _ModelChannelModel? exact = _channelModelBySelection(
-        channelId,
-        modelName,
-      );
-      if (exact != null) {
-        return _ModelPickerSelection(channelId: channelId, model: exact.name);
-      }
-    }
+    final List<_ModelPickerOption> options = _modelPickerOptions(
+      preferredChannelId: preferredChannelId,
+    );
+    if (options.isEmpty) return null;
+    final String modelName = initialModel.trim();
 
     if (modelName.isNotEmpty) {
-      for (final _ModelChannel channel in _modelChannels) {
-        final _ModelChannelModel? found =
-            _channelModelBySelection(channel.id, modelName);
-        if (found != null) {
-          return _ModelPickerSelection(
-              channelId: channel.id, model: found.name);
-        }
+      final _ModelPickerOption? exact = _modelPickerOptionByModel(
+        modelName,
+        preferredChannelId: preferredChannelId,
+      );
+      if (exact != null) {
+        return _ModelPickerSelection(
+          channelId: exact.bestChannelId,
+          model: exact.model,
+        );
       }
     }
 
-    for (final _ModelChannel channel in _modelChannels) {
-      for (final _ModelChannelModel model in channel.models) {
-        if (model.name.trim().isEmpty) continue;
-        return _ModelPickerSelection(channelId: channel.id, model: model.name);
-      }
-    }
-    return null;
+    final _ModelPickerOption first = options.first;
+    return _ModelPickerSelection(
+      channelId: first.bestChannelId,
+      model: first.model,
+    );
   }
 
   Future<_ModelPickerSelection?> _showSharedModelPickerDialog({
@@ -352,25 +474,14 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
     return showDialog<_ModelPickerSelection>(
       context: context,
       builder: (BuildContext dialogContext) {
-        String selectedChannelId = initialSelection?.channelId ?? '';
         String selectedModel = initialSelection?.model ?? '';
         bool testingAll = false;
 
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setDialogState) {
-            final List<_ModelPickerSelection> options = _modelChannels
-                .expand(
-                  (_ModelChannel channel) => channel.models
-                      .where((_ModelChannelModel item) =>
-                          item.name.trim().isNotEmpty)
-                      .map(
-                        (_ModelChannelModel model) => _ModelPickerSelection(
-                          channelId: channel.id,
-                          model: model.name,
-                        ),
-                      ),
-                )
-                .toList(growable: false);
+            final List<_ModelPickerOption> options = _modelPickerOptions(
+              preferredChannelId: initialSelection?.channelId ?? '',
+            );
 
             return Dialog(
               backgroundColor: theme.popupBg,
@@ -427,7 +538,7 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
                       Text(
                         options.isEmpty
                             ? '暂无可用模型'
-                            : '已接入模型 ${options.length} 个，点击卡片选择',
+                            : '已接入去重模型 ${options.length} 个，点击卡片选择',
                         style: TextStyle(color: theme.textSub, fontSize: 12),
                       ),
                       const SizedBox(height: 12),
@@ -464,33 +575,24 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
                                     ),
                                     itemBuilder:
                                         (BuildContext context, int index) {
-                                      final _ModelPickerSelection option =
+                                      final _ModelPickerOption option =
                                           options[index];
-                                      final _ModelChannelModel? modelEntry =
-                                          _channelModelBySelection(
-                                        option.channelId,
-                                        option.model,
-                                      );
-                                      final bool selected = selectedChannelId ==
-                                              option.channelId &&
+                                      final bool selected =
                                           selectedModel == option.model;
                                       final bool testing =
-                                          _testingModelKeys.contains(
-                                        '${option.channelId}/${option.model}',
+                                          option.channelIds.any(
+                                        (String channelId) =>
+                                            _testingModelKeys.contains(
+                                                '$channelId/${option.model}'),
                                       );
                                       final (
                                         String statusText,
                                         Color statusColor
-                                      ) = modelEntry == null
-                                          ? ('未测试', theme.textSub)
-                                          : _modelHealthStyle(
-                                              modelEntry.status);
+                                      ) = _modelHealthStyle(option.status);
 
                                       return InkWell(
                                         onTap: () {
                                           setDialogState(() {
-                                            selectedChannelId =
-                                                option.channelId;
                                             selectedModel = option.model;
                                           });
                                         },
@@ -544,7 +646,8 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
                                               ),
                                               const SizedBox(height: 6),
                                               Text(
-                                                _channelName(option.channelId),
+                                                '自动路由：${option.bestChannelName} '
+                                                '(${option.channelIds.length} 条渠道)',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
@@ -589,10 +692,9 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
                                                   const SizedBox(width: 8),
                                                   Expanded(
                                                     child: Text(
-                                                      modelEntry?.latencyMs ==
-                                                              null
+                                                      option.latencyMs == null
                                                           ? '延迟：未测试'
-                                                          : '延迟：${modelEntry!.latencyMs} ms',
+                                                          : '延迟：${option.latencyMs} ms',
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
@@ -612,13 +714,8 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
                                                   onPressed: testing
                                                       ? null
                                                       : () async {
-                                                          await _runSingleModelTest(
-                                                            channelId: option
-                                                                .channelId,
-                                                            modelName:
-                                                                option.model,
-                                                            showResultSnackBar:
-                                                                false,
+                                                          await _retestModelAcrossChannels(
+                                                            option,
                                                           );
                                                           if (!mounted) return;
                                                           setDialogState(() {});
@@ -660,9 +757,13 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
                             onPressed: selectedModel.trim().isEmpty
                                 ? null
                                 : () {
+                                    final _ModelPickerOption? selectedOption =
+                                        _modelPickerOptionByModel(
+                                            selectedModel);
                                     Navigator.of(dialogContext).pop(
                                       _ModelPickerSelection(
-                                        channelId: selectedChannelId,
+                                        channelId:
+                                            selectedOption?.bestChannelId ?? '',
                                         model: selectedModel,
                                       ),
                                     );
@@ -688,73 +789,4 @@ extension _HomeConversationSectionEditorAndModelPicker on _HomePageState {
       },
     );
   }
-
-  InputDecoration _dialogInputDecoration(HomeThemeStyle theme,
-      {required String label}) {
-    return InputDecoration(
-      labelText: label,
-      floatingLabelBehavior: FloatingLabelBehavior.always,
-      labelStyle: TextStyle(color: theme.textSub),
-      filled: true,
-      fillColor: theme.popupBg,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: theme.panelEdge)),
-      focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: theme.accentColor)),
-    );
-  }
-
-  String _normalizeProvider(String raw) {
-    if (_modelChannels.isEmpty) return '';
-    final String value = raw.trim();
-    if (value.isEmpty) return _modelChannels.first.id;
-
-    final _ModelChannel? byId = _modelChannels
-        .cast<_ModelChannel?>()
-        .firstWhere((_ModelChannel? e) => e?.id == value, orElse: () => null);
-    if (byId != null) return byId.id;
-
-    final String lower = value.toLowerCase();
-    final _ModelChannel? byName =
-        _modelChannels.cast<_ModelChannel?>().firstWhere(
-              (_ModelChannel? e) =>
-                  e != null &&
-                  (e.name.toLowerCase() == lower ||
-                      e.type.label.toLowerCase() == lower),
-              orElse: () => null,
-            );
-    if (byName != null) return byName.id;
-
-    final _ModelChannel? fuzzy =
-        _modelChannels.cast<_ModelChannel?>().firstWhere(
-      (_ModelChannel? e) {
-        if (e == null) return false;
-        final String n = e.name.toLowerCase();
-        final String t = e.type.label.toLowerCase();
-        return n.contains(lower) || t.contains(lower);
-      },
-      orElse: () => null,
-    );
-    return fuzzy?.id ?? _modelChannels.first.id;
-  }
-
-  String _channelName(String id) {
-    final _ModelChannel? c = _modelChannels
-        .cast<_ModelChannel?>()
-        .firstWhere((_ModelChannel? e) => e?.id == id, orElse: () => null);
-    return c?.name ?? id;
-  }
-}
-
-class _ModelPickerSelection {
-  const _ModelPickerSelection({
-    required this.channelId,
-    required this.model,
-  });
-
-  final String channelId;
-  final String model;
 }

@@ -306,7 +306,9 @@ List<_TokenUsageSeries> _buildDashboardTokenUsageSeriesByModel(
     totalsByKey[key] = (totalsByKey[key] ?? 0) + math.max(0, entry.totalTokens);
   }
 
-  final List<String> selectedKeys = totalsByKey.keys.toList(growable: false)
+  // 这里需要使用可变 List，因为后面会按展示上限裁剪尾部模型；
+  // 如果保留 fixed-length List，removeRange 会在页面启动时直接抛异常。
+  final List<String> selectedKeys = totalsByKey.keys.toList()
     ..sort(
       (String a, String b) => (totalsByKey[b] ?? 0).compareTo(
         totalsByKey[a] ?? 0,

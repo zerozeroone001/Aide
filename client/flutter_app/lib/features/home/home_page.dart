@@ -33,10 +33,14 @@ part 'presentation/widgets/dashboard/components/home_dashboard_pie_component.dar
 part 'presentation/widgets/dashboard/components/home_dashboard_token_trend_component.dart';
 
 part 'presentation/widgets/chat/home_chat_section.dart';
+part 'presentation/widgets/chat/home_chat_message_content.dart';
+part 'presentation/widgets/chat/home_chat_execution_panel.dart';
 part 'presentation/widgets/assistant/home_assistant_section.dart';
 part 'presentation/widgets/assistant/home_assistant_profile_panel.dart';
 part 'presentation/widgets/chat/home_chat_routing.dart';
 part 'presentation/widgets/chat/home_chat_execution.dart';
+part 'presentation/widgets/chat/home_chat_execution_helpers.dart';
+part 'presentation/widgets/chat/home_chat_execution_runtime_helpers.dart';
 part 'presentation/widgets/chat/home_agent_skill_picker.dart';
 part 'presentation/widgets/chat/home_chat_skill_prompt.dart';
 part 'presentation/widgets/tasks/home_operations_section.dart';
@@ -46,10 +50,12 @@ part 'presentation/widgets/model/home_model_page_api_tools.dart';
 part 'presentation/widgets/skills/home_skills_section.dart';
 part 'presentation/widgets/skills/home_skills_actions.dart';
 part 'presentation/widgets/skills/home_skills_import_dialog.dart';
+part 'presentation/widgets/skills/home_skills_ai_draft.dart';
 part 'presentation/widgets/settings/home_settings_section.dart';
 part 'presentation/widgets/settings/home_ai_settings_section.dart';
 part 'presentation/widgets/chat/home_conversation_section.dart';
 part 'presentation/widgets/chat/home_conversation_editor_and_model_picker.dart';
+part 'presentation/widgets/chat/home_conversation_editor_helpers.dart';
 part 'presentation/widgets/home_layout_section.dart';
 part 'presentation/widgets/theme_switch_dialog/home_theme_switch_dialog.dart';
 part 'presentation/view_models/home_state_store.dart';

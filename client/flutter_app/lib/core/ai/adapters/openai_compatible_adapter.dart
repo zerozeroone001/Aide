@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -55,6 +55,7 @@ class OpenAiCompatibleAdapter implements AiProviderAdapter {
             .toList(growable: false),
         'stream': true,
         if (request.temperature != null) 'temperature': request.temperature,
+        if (request.maxTokens != null) 'max_tokens': request.maxTokens,
       },
       options: Options(
         responseType: ResponseType.stream,
@@ -143,7 +144,8 @@ class OpenAiCompatibleAdapter implements AiProviderAdapter {
   }
 
   String _extractDeltaText(Map<String, dynamic> data) {
-    final List<dynamic> choices = data['choices'] as List<dynamic>? ?? <dynamic>[];
+    final List<dynamic> choices =
+        data['choices'] as List<dynamic>? ?? <dynamic>[];
     if (choices.isEmpty || choices.first is! Map) return '';
 
     final Map<String, dynamic> first =
@@ -159,17 +161,15 @@ class OpenAiCompatibleAdapter implements AiProviderAdapter {
     }
 
     if (content is List<dynamic>) {
-      return content
-          .map((dynamic item) {
-            if (item is String) return item;
-            if (item is Map) {
-              final Map<String, dynamic> map =
-                  Map<String, dynamic>.from(item as Map<dynamic, dynamic>);
-              return map['text']?.toString() ?? '';
-            }
-            return '';
-          })
-          .join();
+      return content.map((dynamic item) {
+        if (item is String) return item;
+        if (item is Map) {
+          final Map<String, dynamic> map =
+              Map<String, dynamic>.from(item as Map<dynamic, dynamic>);
+          return map['text']?.toString() ?? '';
+        }
+        return '';
+      }).join();
     }
 
     return '';

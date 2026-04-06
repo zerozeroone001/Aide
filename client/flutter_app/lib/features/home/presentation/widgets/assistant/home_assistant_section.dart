@@ -122,28 +122,13 @@ extension _HomeAssistantSection on _HomePageState {
                             border: Border.all(color: theme.panelEdge),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              if (message.imageAttachments.isNotEmpty)
-                                _buildAssistantMessageImages(message),
-                              if (message.imageAttachments.isNotEmpty &&
-                                  messageText.trim().isNotEmpty)
-                                const SizedBox(height: 8),
-                              if (messageText.trim().isNotEmpty)
-                                SelectableText(
-                                  messageText,
-                                  style: TextStyle(
-                                    color: theme.textMain,
-                                    height: 1.55,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w400,
-                                  ),
+                          child: speakingNow
+                              ? _buildAssistantSpeakingIndicator(theme)
+                              : _buildMessageBodyContent(
+                                  theme: theme,
+                                  messageText: messageText,
+                                  imageAttachments: message.imageAttachments,
                                 ),
-                              if (messageText.trim().isEmpty && speakingNow)
-                                _buildAssistantSpeakingIndicator(theme),
-                            ],
-                          ),
                         ),
                         const SizedBox(height: 6),
                         Container(
@@ -488,33 +473,6 @@ extension _HomeAssistantSection on _HomePageState {
     return KeyEventResult.ignored;
   }
 
-  Widget _buildAssistantSpeakingIndicator(
-    HomeThemeStyle theme, {
-    bool compact = false,
-  }) {
-    final double dotSize = compact ? 4 : 6;
-    final double gap = compact ? 4 : 6;
-    final int active = _assistantSpeakingFrame % 3;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: List<Widget>.generate(3, (int index) {
-        final bool highlighted = index == active;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          margin: EdgeInsets.only(right: index == 2 ? 0 : gap),
-          width: dotSize,
-          height: dotSize,
-          decoration: BoxDecoration(
-            color: highlighted
-                ? theme.accentColor
-                : theme.textSub.withValues(alpha: 0.35),
-            shape: BoxShape.circle,
-          ),
-        );
-      }),
-    );
-  }
-
   Future<void> _assistantTryPasteImageFromClipboard() async {
     try {
       final _PendingAttachment? clipboardImage =
@@ -655,75 +613,6 @@ extension _HomeAssistantSection on _HomePageState {
     }
 
     return paths;
-  }
-
-  Widget _buildAssistantMessageImages(_ChatMessage message) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: message.imageAttachments
-          .map(
-            (_MessageImageAttachment item) => GestureDetector(
-              onDoubleTap: () => _showAssistantImagePreview(item),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.memory(
-                  item.bytes,
-                  width: 180,
-                  height: 120,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-          )
-          .toList(growable: false),
-    );
-  }
-
-  Future<void> _showAssistantImagePreview(
-      _MessageImageAttachment attachment) async {
-    await showDialog<void>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.82),
-      builder: (BuildContext dialogContext) {
-        return GestureDetector(
-          onTap: () => Navigator.of(dialogContext).pop(),
-          child: Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.all(24),
-            child: Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  child: InteractiveViewer(
-                    minScale: 0.8,
-                    maxScale: 5,
-                    child: Center(
-                      child:
-                          Image.memory(attachment.bytes, fit: BoxFit.contain),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      icon:
-                          const Icon(Icons.close_rounded, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   Widget _buildAssistantAttachmentChip(

@@ -17,11 +17,14 @@ class AiChatRequest {
     required this.model,
     required this.messages,
     this.temperature,
+    this.maxTokens,
   });
 
   final String model;
   final List<AiChatMessage> messages;
   final double? temperature;
+  // 模型页会用极小 maxTokens 做真实探测；普通聊天不传时仍沿用适配器默认值。
+  final int? maxTokens;
 }
 
 class AiChatResponse {

@@ -25,12 +25,10 @@ extension _HomeSkillsActions on _HomePageState {
       ..clear()
       ..addAll(seed.files);
 
-    final _SkillDraftFile? skillFile =
-        _draftFiles.cast<_SkillDraftFile?>().firstWhere(
-              (_SkillDraftFile? file) => file?.path == 'SKILL.md',
-              orElse: () => null,
-            );
-    _skillPreviewMarkdown = skillFile?.content ?? '';
+    final int skillMdIndex = _draftFiles
+        .indexWhere((_SkillDraftFile file) => file.path == 'SKILL.md');
+    _skillPreviewMarkdown =
+        skillMdIndex >= 0 ? _draftFiles[skillMdIndex].content : '';
     if (_draftFiles.isNotEmpty) {
       _selectedDraftFilePath = _draftFiles.first.path;
       _selectDraftFile(_selectedDraftFilePath);
@@ -108,12 +106,20 @@ extension _HomeSkillsActions on _HomePageState {
       _showSkillImportMessage('请先生成草稿');
       return;
     }
+    if (!_draftFiles.any((_SkillDraftFile file) => file.path == 'SKILL.md')) {
+      _showSkillImportMessage('草稿缺少 SKILL.md，无法保存');
+      return;
+    }
     if (originalName.isNotEmpty && originalName != name) {
       _showSkillImportMessage('编辑模式暂不支持重命名技能');
       return;
     }
 
     try {
+      _syncSkillDraftFrontmatter(
+        name: name,
+        description: description,
+      );
       await _installVisualSkillDraft(
         name: name,
         description: description,
@@ -136,6 +142,92 @@ extension _HomeSkillsActions on _HomePageState {
     } catch (error) {
       _showSkillImportMessage('Skill 保存失败: $error');
     }
+  }
+
+  void _syncSkillDraftFrontmatter({
+    required String name,
+    required String description,
+  }) {
+    final int index = _draftFiles
+        .indexWhere((_SkillDraftFile file) => file.path == 'SKILL.md');
+    if (index < 0) return;
+
+    final _SkillDraftFile current = _draftFiles[index];
+    final String nextContent = _upsertSkillFrontmatter(
+      current.content,
+      name: name,
+      description: description,
+    );
+    if (nextContent == current.content) {
+      _skillPreviewMarkdown = nextContent;
+      return;
+    }
+
+    _draftFiles[index] = current.copyWith(content: nextContent);
+    _skillPreviewMarkdown = nextContent;
+    if (_selectedDraftFilePath == 'SKILL.md') {
+      _updatingDraftFileContent = true;
+      _draftFileContentController.text = nextContent;
+      _updatingDraftFileContent = false;
+    }
+  }
+
+  String _upsertSkillFrontmatter(
+    String markdown, {
+    required String name,
+    required String description,
+  }) {
+    final String normalized = markdown.replaceAll('\r\n', '\n');
+    if (normalized.startsWith('---\n')) {
+      final int end = normalized.indexOf('\n---', 4);
+      if (end > 0) {
+        final String existingYaml = normalized.substring(4, end).trim();
+        final List<String> preserved = <String>[];
+        for (final String line in existingYaml.split('\n')) {
+          final String trimmed = line.trimRight();
+          final int idx = trimmed.indexOf(':');
+          if (idx <= 0) continue;
+          final String key = trimmed.substring(0, idx).trim().toLowerCase();
+          if (key == 'name' || key == 'description') continue;
+          preserved.add(trimmed);
+        }
+
+        final StringBuffer buffer = StringBuffer()
+          ..writeln('---')
+          ..writeln('name: $name')
+          ..writeln('description: $description');
+        for (final String line in preserved) {
+          buffer.writeln(line);
+        }
+        buffer.write('---');
+
+        final String suffix = normalized.substring(end + 4);
+        if (suffix.isNotEmpty && !suffix.startsWith('\n')) {
+          buffer.write('\n');
+        }
+        buffer.write(suffix);
+        return buffer.toString();
+      }
+    }
+
+    if (normalized.trim().isEmpty) {
+      return '''
+---
+name: $name
+description: $description
+---
+'''
+          .trim();
+    }
+    return '''
+---
+name: $name
+description: $description
+---
+
+$normalized
+'''
+        .trim();
   }
 
   String _slugifySkillName(String input) {

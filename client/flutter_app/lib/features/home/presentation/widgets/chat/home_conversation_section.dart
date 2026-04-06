@@ -106,7 +106,7 @@ extension _HomeConversationSection on _HomePageState {
       initialChannelId: '',
       initialModel: '',
     );
-    final String provider = initialSelection?.channelId ?? '';
+    const String provider = '';
     final String model = initialSelection?.model ?? '';
 
     final _NewSessionDraft? draft = await _showConversationConfigDialog(
@@ -338,8 +338,7 @@ extension _HomeConversationSection on _HomePageState {
                                 initialChannelId: '',
                                 initialModel: '',
                               );
-                              final String provider =
-                                  initialSelection?.channelId ?? '';
+                              const String provider = '';
                               final String model =
                                   initialSelection?.model ?? '';
                               setDialogState(() {
@@ -447,7 +446,7 @@ extension _HomeConversationSection on _HomePageState {
                                     );
                                     if (selection == null) return;
                                     setDialogState(() {
-                                      d.provider = selection.channelId;
+                                      d.provider = '';
                                       d.model = selection.model;
                                     });
                                   },
@@ -715,8 +714,9 @@ extension _HomeConversationSection on _HomePageState {
     final String avatar = draft.avatar.trim().isEmpty
         ? 'A'
         : draft.avatar.trim().substring(0, 1).toUpperCase();
-    final String modelLabel =
-        '${_channelName(draft.provider)} \u00b7 ${draft.model}';
+    final String modelLabel = draft.model.trim().isEmpty
+        ? 'No model selected'
+        : '${draft.model} (auto route)';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(

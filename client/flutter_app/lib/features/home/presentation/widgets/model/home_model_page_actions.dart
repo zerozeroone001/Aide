@@ -10,6 +10,7 @@ extension _HomeModelPageActions on _HomePageState {
     List<String> fetchedModels = <String>[];
     final Set<String> selectedModels = <String>{};
     bool loadingModels = false;
+    bool testingSelectedModel = false;
     bool submitting = false;
 
     await showDialog<void>(
@@ -17,326 +18,365 @@ extension _HomeModelPageActions on _HomePageState {
       builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setModalState) {
+            final Size viewport = MediaQuery.sizeOf(context);
+            final double dialogWidth =
+                (viewport.width - 32).clamp(320.0, 760.0).toDouble();
+            final double dialogMaxHeight = viewport.height * 0.9;
             return Dialog(
               backgroundColor: theme.popupBg,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
                 side: BorderSide(color: theme.panelEdge),
               ),
-              child: SizedBox(
-                width: 760,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: dialogWidth,
+                  maxHeight: dialogMaxHeight,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        '添加模型渠道',
-                        style: TextStyle(
-                          color: theme.textMain,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '添加模型渠道',
+                          style: TextStyle(
+                            color: theme.textMain,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<_ModelChannelType>(
-                        value: selectedType,
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: '类型',
-                          hint: '选择渠道类型',
-                          prefixIcon: Icons.widgets_outlined,
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<_ModelChannelType>(
+                          value: selectedType,
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: '类型',
+                            hint: '选择渠道类型',
+                            prefixIcon: Icons.widgets_outlined,
+                          ),
+                          dropdownColor: theme.popupBg,
+                          style: TextStyle(color: theme.textMain),
+                          items: _ModelChannelType.values
+                              .map(
+                                (_ModelChannelType item) =>
+                                    DropdownMenuItem<_ModelChannelType>(
+                                  value: item,
+                                  child: Text(item.label),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: (_ModelChannelType? value) {
+                            if (value == null) return;
+                            setModalState(() {
+                              selectedType = value;
+                            });
+                          },
                         ),
-                        dropdownColor: theme.popupBg,
-                        style: TextStyle(color: theme.textMain),
-                        items: _ModelChannelType.values
-                            .map(
-                              (_ModelChannelType item) =>
-                                  DropdownMenuItem<_ModelChannelType>(
-                                value: item,
-                                child: Text(item.label),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (_ModelChannelType? value) {
-                          if (value == null) return;
-                          setModalState(() {
-                            selectedType = value;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: nameController,
-                        style: TextStyle(color: theme.textMain),
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: '名称',
-                          hint: '输入渠道名称',
-                          prefixIcon: Icons.badge_outlined,
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: nameController,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: '名称',
+                            hint: '输入渠道名称',
+                            prefixIcon: Icons.badge_outlined,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: apiKeyController,
-                        obscureText: true,
-                        style: TextStyle(color: theme.textMain),
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: '密钥',
-                          hint: '输入 API Key',
-                          prefixIcon: Icons.vpn_key_outlined,
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: apiKeyController,
+                          obscureText: true,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: '密钥',
+                            hint: '输入 API Key',
+                            prefixIcon: Icons.vpn_key_outlined,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: baseUrlController,
-                        style: TextStyle(color: theme.textMain),
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: 'API 地址',
-                          hint: '例如 https://api.newapi.pro',
-                          prefixIcon: Icons.link_rounded,
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: baseUrlController,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: 'API 地址',
+                            hint: '例如 https://api.newapi.pro',
+                            prefixIcon: Icons.link_rounded,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: <Widget>[
-                          OutlinedButton.icon(
-                            onPressed: loadingModels
-                                ? null
-                                : () async {
-                                    final String baseUrl =
-                                        baseUrlController.text.trim();
-                                    final String apiKey =
-                                        apiKeyController.text.trim();
-                                    if (baseUrl.isEmpty || apiKey.isEmpty) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                            content: Text('请先填写 API 地址和密钥')),
-                                      );
-                                      return;
-                                    }
-                                    setModalState(() {
-                                      loadingModels = true;
-                                    });
-                                    try {
-                                      final List<String> models =
-                                          await _fetchModelsFromEndpoint(
-                                        baseUrl: baseUrl,
-                                        apiKey: apiKey,
-                                        channelType: selectedType,
-                                      );
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            OutlinedButton.icon(
+                              onPressed: loadingModels
+                                  ? null
+                                  : () async {
+                                      final String baseUrl =
+                                          baseUrlController.text.trim();
+                                      final String apiKey =
+                                          apiKeyController.text.trim();
+                                      if (baseUrl.isEmpty || apiKey.isEmpty) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                              content: Text('请先填写 API 地址和密钥')),
+                                        );
+                                        return;
+                                      }
                                       setModalState(() {
-                                        fetchedModels = models;
-                                        selectedModels
-                                          ..clear()
-                                          ..addAll(models);
+                                        loadingModels = true;
                                       });
-                                      if (models.isEmpty && mounted) {
+                                      try {
+                                        final List<String> models =
+                                            await _fetchModelsFromEndpoint(
+                                          baseUrl: baseUrl,
+                                          apiKey: apiKey,
+                                          channelType: selectedType,
+                                        );
+                                        setModalState(() {
+                                          fetchedModels = models;
+                                          selectedModels
+                                            ..clear()
+                                            ..addAll(models);
+                                        });
+                                        if (models.isEmpty && mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            const SnackBar(
+                                                content:
+                                                    Text('未读取到模型，请检查配置或接口返回')),
+                                          );
+                                        }
+                                      } catch (error) {
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                                content:
+                                                    Text('读取模型失败: $error')),
+                                          );
+                                        }
+                                      } finally {
+                                        setModalState(() {
+                                          loadingModels = false;
+                                        });
+                                      }
+                                    },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: theme.textMain,
+                                side: BorderSide(color: theme.panelEdge),
+                              ),
+                              icon: loadingModels
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.download_rounded,
+                                      size: 16),
+                              label: const Text('读取模型'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: loadingModels ||
+                                      testingSelectedModel ||
+                                      selectedModels.isEmpty
+                                  ? null
+                                  : () async {
+                                      setModalState(() {
+                                        testingSelectedModel = true;
+                                      });
+                                      try {
+                                        final Map<String, dynamic> probe =
+                                            await _probeModelAvailability(
+                                          baseUrl:
+                                              baseUrlController.text.trim(),
+                                          apiKey: apiKeyController.text.trim(),
+                                          model: selectedModels.first,
+                                          channelType: selectedType,
+                                        );
+                                        if (!mounted) return;
+                                        final _ModelMonitorStatus status =
+                                            probe['status']
+                                                as _ModelMonitorStatus;
+                                        final String msg = status ==
+                                                _ModelMonitorStatus.normal
+                                            ? '模型 ${selectedModels.first} 可用，延迟 ${probe['latencyMs']} ms'
+                                            : '模型 ${selectedModels.first} 不可用: ${probe['message']}\n请求地址: ${probe['requestUrl'] ?? '-'}';
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(content: Text(msg)),
+                                        );
+                                      } finally {
+                                        setModalState(() {
+                                          testingSelectedModel = false;
+                                        });
+                                      }
+                                    },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: theme.textMain,
+                                side: BorderSide(color: theme.panelEdge),
+                              ),
+                              icon: testingSelectedModel
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.bolt_rounded, size: 16),
+                              label: const Text('测试模型'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          constraints: const BoxConstraints(maxHeight: 240),
+                          decoration: BoxDecoration(
+                            color: theme.panelColor,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: theme.panelEdge),
+                          ),
+                          child: fetchedModels.isEmpty
+                              ? Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      '读取后在此选择要添加的模型',
+                                      style: TextStyle(color: theme.textSub),
+                                    ),
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: fetchedModels.length,
+                                  itemBuilder:
+                                      (BuildContext context, int index) {
+                                    final String item = fetchedModels[index];
+                                    final bool selected =
+                                        selectedModels.contains(item);
+                                    return CheckboxListTile(
+                                      value: selected,
+                                      activeColor: theme.accentColor,
+                                      title: Text(item,
+                                          style:
+                                              TextStyle(color: theme.textMain)),
+                                      onChanged: (bool? value) {
+                                        setModalState(() {
+                                          if (value == true) {
+                                            selectedModels.add(item);
+                                          } else {
+                                            selectedModels.remove(item);
+                                          }
+                                        });
+                                      },
+                                    );
+                                  },
+                                ),
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            TextButton(
+                              onPressed: submitting
+                                  ? null
+                                  : () => Navigator.of(dialogContext).pop(),
+                              child: const Text('取消'),
+                            ),
+                            FilledButton(
+                              onPressed: submitting
+                                  ? null
+                                  : () async {
+                                      final String name =
+                                          nameController.text.trim();
+                                      final String apiKey =
+                                          apiKeyController.text.trim();
+                                      final String baseUrl = _normalizeBaseUrl(
+                                          baseUrlController.text);
+                                      if (name.isEmpty ||
+                                          apiKey.isEmpty ||
+                                          baseUrl.isEmpty) {
                                         ScaffoldMessenger.of(context)
                                             .showSnackBar(
                                           const SnackBar(
                                               content:
-                                                  Text('未读取到模型，请检查配置或接口返回')),
+                                                  Text('请完整填写名称、密钥和 API 地址')),
                                         );
+                                        return;
                                       }
-                                    } catch (error) {
-                                      if (mounted) {
+                                      if (selectedModels.isEmpty) {
                                         ScaffoldMessenger.of(context)
                                             .showSnackBar(
-                                          SnackBar(
-                                              content: Text('读取模型失败: $error')),
+                                          const SnackBar(
+                                              content: Text('请至少选择一个模型')),
                                         );
+                                        return;
                                       }
-                                    } finally {
+
                                       setModalState(() {
-                                        loadingModels = false;
+                                        submitting = true;
                                       });
-                                    }
-                                  },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: theme.textMain,
-                              side: BorderSide(color: theme.panelEdge),
-                            ),
-                            icon: loadingModels
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.download_rounded, size: 16),
-                            label: const Text('读取模型'),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            onPressed: loadingModels || selectedModels.isEmpty
-                                ? null
-                                : () async {
-                                    final Map<String, dynamic> probe =
-                                        await _probeModelAvailability(
-                                      baseUrl: baseUrlController.text.trim(),
-                                      apiKey: apiKeyController.text.trim(),
-                                      model: selectedModels.first,
-                                      channelType: selectedType,
-                                    );
-                                    if (!mounted) return;
-                                    final _ModelMonitorStatus status =
-                                        probe['status'] as _ModelMonitorStatus;
-                                    final String msg = status ==
-                                            _ModelMonitorStatus.normal
-                                        ? '模型可用，延迟 ${probe['latencyMs']} ms'
-                                        : '模型不可用: ${probe['message']}\n请求地址: ${probe['requestUrl'] ?? '-'}';
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(msg)),
-                                    );
-                                  },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: theme.textMain,
-                              side: BorderSide(color: theme.panelEdge),
-                            ),
-                            icon: const Icon(Icons.bolt_rounded, size: 16),
-                            label: const Text('测试模型'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        constraints: const BoxConstraints(maxHeight: 240),
-                        decoration: BoxDecoration(
-                          color: theme.panelColor,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: theme.panelEdge),
-                        ),
-                        child: fetchedModels.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Text(
-                                    '读取后在此选择要添加的模型',
-                                    style: TextStyle(color: theme.textSub),
-                                  ),
-                                ),
-                              )
-                            : ListView.builder(
-                                itemCount: fetchedModels.length,
-                                itemBuilder: (BuildContext context, int index) {
-                                  final String item = fetchedModels[index];
-                                  final bool selected =
-                                      selectedModels.contains(item);
-                                  return CheckboxListTile(
-                                    value: selected,
-                                    activeColor: theme.accentColor,
-                                    title: Text(item,
-                                        style:
-                                            TextStyle(color: theme.textMain)),
-                                    onChanged: (bool? value) {
-                                      setModalState(() {
-                                        if (value == true) {
-                                          selectedModels.add(item);
-                                        } else {
-                                          selectedModels.remove(item);
-                                        }
+
+                                      final String channelId =
+                                          'channel_${DateTime.now().microsecondsSinceEpoch}';
+                                      final _ModelChannel channel =
+                                          _ModelChannel(
+                                        id: channelId,
+                                        type: selectedType,
+                                        name: name,
+                                        apiBaseUrl: baseUrl,
+                                        models: selectedModels
+                                            .map(
+                                              (String item) =>
+                                                  _ModelChannelModel(
+                                                name: item,
+                                                status:
+                                                    _ModelMonitorStatus.warning,
+                                              ),
+                                            )
+                                            .toList(growable: false),
+                                      );
+
+                                      setState(() {
+                                        _modelChannels = <_ModelChannel>[
+                                          channel,
+                                          ..._modelChannels
+                                        ];
                                       });
+                                      await _saveModelChannelApiKey(
+                                          channelId, apiKey);
+                                      await _persistModelChannels();
+
+                                      if (!mounted) return;
+                                      Navigator.of(dialogContext).pop();
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                            content: Text('模型渠道已添加')),
+                                      );
                                     },
-                                  );
-                                },
-                              ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: <Widget>[
-                          TextButton(
-                            onPressed: submitting
-                                ? null
-                                : () => Navigator.of(dialogContext).pop(),
-                            child: const Text('取消'),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: submitting
-                                ? null
-                                : () async {
-                                    final String name =
-                                        nameController.text.trim();
-                                    final String apiKey =
-                                        apiKeyController.text.trim();
-                                    final String baseUrl = _normalizeBaseUrl(
-                                        baseUrlController.text);
-                                    if (name.isEmpty ||
-                                        apiKey.isEmpty ||
-                                        baseUrl.isEmpty) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                            content:
-                                                Text('请完整填写名称、密钥和 API 地址')),
-                                      );
-                                      return;
-                                    }
-                                    if (selectedModels.isEmpty) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                            content: Text('请至少选择一个模型')),
-                                      );
-                                      return;
-                                    }
-
-                                    setModalState(() {
-                                      submitting = true;
-                                    });
-
-                                    final String channelId =
-                                        'channel_${DateTime.now().microsecondsSinceEpoch}';
-                                    final _ModelChannel channel = _ModelChannel(
-                                      id: channelId,
-                                      type: selectedType,
-                                      name: name,
-                                      apiBaseUrl: baseUrl,
-                                      models: selectedModels
-                                          .map(
-                                            (String item) => _ModelChannelModel(
-                                              name: item,
-                                              status:
-                                                  _ModelMonitorStatus.warning,
-                                            ),
-                                          )
-                                          .toList(growable: false),
-                                    );
-
-                                    setState(() {
-                                      _modelChannels = <_ModelChannel>[
-                                        channel,
-                                        ..._modelChannels
-                                      ];
-                                    });
-                                    await _saveModelChannelApiKey(
-                                        channelId, apiKey);
-                                    await _persistModelChannels();
-
-                                    if (!mounted) return;
-                                    Navigator.of(dialogContext).pop();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('模型渠道已添加')),
-                                    );
-                                  },
-                            child: submitting
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : const Text('添加模型'),
-                          ),
-                        ],
-                      ),
-                    ],
+                              child: submitting
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Text('添加模型'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -370,171 +410,183 @@ extension _HomeModelPageActions on _HomePageState {
       builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setModalState) {
+            final Size viewport = MediaQuery.sizeOf(context);
+            final double dialogWidth =
+                (viewport.width - 32).clamp(320.0, 620.0).toDouble();
+            final double dialogMaxHeight = viewport.height * 0.9;
             return Dialog(
               backgroundColor: theme.popupBg,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
                 side: BorderSide(color: theme.panelEdge),
               ),
-              child: SizedBox(
-                width: 620,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: dialogWidth,
+                  maxHeight: dialogMaxHeight,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        '编辑模型渠道',
-                        style: TextStyle(
-                          color: theme.textMain,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<_ModelChannelType>(
-                        value: selectedType,
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: '类型',
-                          hint: '选择渠道类型',
-                          prefixIcon: Icons.widgets_outlined,
-                        ),
-                        dropdownColor: theme.popupBg,
-                        style: TextStyle(color: theme.textMain),
-                        items: _ModelChannelType.values
-                            .map(
-                              (_ModelChannelType item) =>
-                                  DropdownMenuItem<_ModelChannelType>(
-                                value: item,
-                                child: Text(item.label),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (_ModelChannelType? value) {
-                          if (value == null) return;
-                          setModalState(() {
-                            selectedType = value;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: nameController,
-                        style: TextStyle(color: theme.textMain),
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: '名称',
-                          hint: '输入渠道名称',
-                          prefixIcon: Icons.badge_outlined,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: apiKeyController,
-                        obscureText: true,
-                        style: TextStyle(color: theme.textMain),
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: '密钥',
-                          hint: '留空表示清除密钥',
-                          prefixIcon: Icons.vpn_key_outlined,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: baseUrlController,
-                        style: TextStyle(color: theme.textMain),
-                        decoration: _settingsInputDecoration(
-                          theme,
-                          label: 'API 地址',
-                          hint: '例如 https://api.newapi.pro',
-                          prefixIcon: Icons.link_rounded,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: <Widget>[
-                          TextButton(
-                            onPressed: submitting
-                                ? null
-                                : () => Navigator.of(dialogContext).pop(),
-                            child: const Text('取消'),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '编辑模型渠道',
+                          style: TextStyle(
+                            color: theme.textMain,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
                           ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: submitting
-                                ? null
-                                : () async {
-                                    final String nextName =
-                                        nameController.text.trim();
-                                    final String nextBaseUrl =
-                                        _normalizeBaseUrl(
-                                            baseUrlController.text);
-                                    if (nextName.isEmpty ||
-                                        nextBaseUrl.isEmpty) {
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<_ModelChannelType>(
+                          value: selectedType,
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: '类型',
+                            hint: '选择渠道类型',
+                            prefixIcon: Icons.widgets_outlined,
+                          ),
+                          dropdownColor: theme.popupBg,
+                          style: TextStyle(color: theme.textMain),
+                          items: _ModelChannelType.values
+                              .map(
+                                (_ModelChannelType item) =>
+                                    DropdownMenuItem<_ModelChannelType>(
+                                  value: item,
+                                  child: Text(item.label),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: (_ModelChannelType? value) {
+                            if (value == null) return;
+                            setModalState(() {
+                              selectedType = value;
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: nameController,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: '名称',
+                            hint: '输入渠道名称',
+                            prefixIcon: Icons.badge_outlined,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: apiKeyController,
+                          obscureText: true,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: '密钥',
+                            hint: '留空表示清除密钥',
+                            prefixIcon: Icons.vpn_key_outlined,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: baseUrlController,
+                          style: TextStyle(color: theme.textMain),
+                          decoration: _settingsInputDecoration(
+                            theme,
+                            label: 'API 地址',
+                            hint: '例如 https://api.newapi.pro',
+                            prefixIcon: Icons.link_rounded,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            TextButton(
+                              onPressed: submitting
+                                  ? null
+                                  : () => Navigator.of(dialogContext).pop(),
+                              child: const Text('取消'),
+                            ),
+                            FilledButton(
+                              onPressed: submitting
+                                  ? null
+                                  : () async {
+                                      final String nextName =
+                                          nameController.text.trim();
+                                      final String nextBaseUrl =
+                                          _normalizeBaseUrl(
+                                              baseUrlController.text);
+                                      if (nextName.isEmpty ||
+                                          nextBaseUrl.isEmpty) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                              content: Text('请完整填写名称和 API 地址')),
+                                        );
+                                        return;
+                                      }
+
+                                      final int channelIndex =
+                                          _modelChannels.indexWhere(
+                                        (_ModelChannel item) =>
+                                            item.id == channel.id,
+                                      );
+                                      if (channelIndex < 0) {
+                                        if (!mounted) return;
+                                        Navigator.of(dialogContext).pop();
+                                        return;
+                                      }
+
+                                      setModalState(() {
+                                        submitting = true;
+                                      });
+
+                                      setState(() {
+                                        final List<_ModelChannel> nextChannels =
+                                            List<_ModelChannel>.from(
+                                                _modelChannels);
+                                        nextChannels[channelIndex] =
+                                            nextChannels[channelIndex].copyWith(
+                                          type: selectedType,
+                                          name: nextName,
+                                          apiBaseUrl: nextBaseUrl,
+                                        );
+                                        _modelChannels = nextChannels;
+                                      });
+
+                                      await _saveModelChannelApiKey(
+                                        channel.id,
+                                        apiKeyController.text,
+                                      );
+                                      await _persistModelChannels();
+
+                                      if (!mounted) return;
+                                      Navigator.of(dialogContext).pop();
                                       ScaffoldMessenger.of(context)
                                           .showSnackBar(
                                         const SnackBar(
-                                            content: Text('请完整填写名称和 API 地址')),
+                                            content: Text('模型渠道已更新')),
                                       );
-                                      return;
-                                    }
-
-                                    final int channelIndex =
-                                        _modelChannels.indexWhere(
-                                      (_ModelChannel item) =>
-                                          item.id == channel.id,
-                                    );
-                                    if (channelIndex < 0) {
-                                      if (!mounted) return;
-                                      Navigator.of(dialogContext).pop();
-                                      return;
-                                    }
-
-                                    setModalState(() {
-                                      submitting = true;
-                                    });
-
-                                    setState(() {
-                                      final List<_ModelChannel> nextChannels =
-                                          List<_ModelChannel>.from(
-                                              _modelChannels);
-                                      nextChannels[channelIndex] =
-                                          nextChannels[channelIndex].copyWith(
-                                        type: selectedType,
-                                        name: nextName,
-                                        apiBaseUrl: nextBaseUrl,
-                                      );
-                                      _modelChannels = nextChannels;
-                                    });
-
-                                    await _saveModelChannelApiKey(
-                                      channel.id,
-                                      apiKeyController.text,
-                                    );
-                                    await _persistModelChannels();
-
-                                    if (!mounted) return;
-                                    Navigator.of(dialogContext).pop();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('模型渠道已更新')),
-                                    );
-                                  },
-                            child: submitting
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : const Text('保存'),
-                          ),
-                        ],
-                      ),
-                    ],
+                                    },
+                              child: submitting
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Text('保存'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -576,7 +628,8 @@ extension _HomeModelPageActions on _HomePageState {
       return;
     }
 
-    const int batchSize = 10;
+    // 真实推理探测比读取模型列表更容易触发限流，这里降低并发批次。
+    const int batchSize = 4;
     int successCount = 0;
     int failedCount = 0;
 
@@ -612,7 +665,7 @@ extension _HomeModelPageActions on _HomePageState {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '渠道 ${latestChannel.name} 测速完成：成功 $successCount，失败 $failedCount，总计 ${models.length}（并发分批：每批最多 10 个）',
+          '渠道 ${latestChannel.name} 测速完成：成功 $successCount，失败 $failedCount，总计 ${models.length}（并发分批：每批最多 4 个）',
         ),
       ),
     );

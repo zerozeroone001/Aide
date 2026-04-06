@@ -113,7 +113,9 @@ extension _HomeSkillsSection on _HomePageState {
               const SizedBox(height: 6),
               Text(item.description, style: TextStyle(color: theme.textSub)),
               const SizedBox(height: 6),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
                 children: <Widget>[
                   TextButton.icon(
                     onPressed: editable ? () => _openSkillEditor(item) : null,
@@ -139,12 +141,25 @@ extension _HomeSkillsSection on _HomePageState {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                '\u66f4\u65b0\u4e8e ${_formatDateTime(item.updatedAt)}  | scripts:${item.hasScripts ? 'Y' : 'N'} references:${item.hasReferences ? 'Y' : 'N'} assets:${item.hasAssets ? 'Y' : 'N'}',
-                style: TextStyle(
-                  color: theme.textSub.withValues(alpha: 0.9),
-                  fontSize: 12,
-                ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: <Widget>[
+                  Text(
+                    '\u66f4\u65b0\u4e8e ${_formatDateTime(item.updatedAt)}',
+                    style: TextStyle(
+                      color: theme.textSub.withValues(alpha: 0.9),
+                      fontSize: 12,
+                    ),
+                  ),
+                  Text(
+                    'scripts:${item.hasScripts ? 'Y' : 'N'} references:${item.hasReferences ? 'Y' : 'N'} assets:${item.hasAssets ? 'Y' : 'N'}',
+                    style: TextStyle(
+                      color: theme.textSub.withValues(alpha: 0.9),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -319,23 +334,39 @@ extension _HomeSkillsSection on _HomePageState {
           ],
           if (_skillPreviewMarkdown.isNotEmpty) ...<Widget>[
             const SizedBox(height: 18),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '\u8349\u7a3f\u7f16\u8f91',
-                    style: TextStyle(
-                      color: theme.textMain,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool isCompactHeader = constraints.maxWidth < 640;
+                final Widget title = Text(
+                  '\u8349\u7a3f\u7f16\u8f91',
+                  style: TextStyle(
+                    color: theme.textMain,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
                   ),
-                ),
-                FilledButton(
+                );
+                final Widget saveButton = FilledButton(
                   onPressed: _saveVisualSkill,
                   child: const Text('\u4fdd\u5b58\u5230\u6280\u80fd\u5e93'),
-                ),
-              ],
+                );
+                if (isCompactHeader) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      title,
+                      const SizedBox(height: 8),
+                      SizedBox(width: double.infinity, child: saveButton),
+                    ],
+                  );
+                }
+                return Row(
+                  children: <Widget>[
+                    Expanded(child: title),
+                    const SizedBox(width: 10),
+                    saveButton,
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 10),
             TextField(
@@ -627,69 +658,6 @@ extension _HomeSkillsSection on _HomePageState {
     return values;
   }
 
-  void _generateSkillDraft() {
-    final String prompt = _skillPromptController.text.trim();
-    if (prompt.isEmpty) {
-      _showSkillImportMessage(
-          '\u8bf7\u5148\u8f93\u5165\u4e00\u6bb5\u63cf\u8ff0');
-      return;
-    }
-    setState(() {
-      _creatingSkillDraft = true;
-    });
-
-    final List<String> responsibilities = _inferResponsibilities(prompt);
-    final List<String> workflow = <String>[
-      '\u7406\u89e3\u9700\u6c42\u8fb9\u754c\u4e0e\u4ea4\u4ed8\u6807\u51c6',
-      ...responsibilities.map((String item) => '\u6267\u884c\uff1a$item'),
-      '\u8f93\u51fa\u53ef\u4f7f\u7528\u6210\u679c\u5e76\u81ea\u68c0',
-    ];
-
-    _skillNameController.text = _slugifySkillName(prompt);
-    _skillDescriptionController.text =
-        '\u57fa\u4e8e\u7528\u6237\u63cf\u8ff0\u751f\u6210\u7684\u4e13\u7528\u6280\u80fd\u3002';
-    _skillWorkflowController.text = workflow.join('\n');
-    _skillDraftSource = _SkillSource.visual;
-    _editingSkillOriginalName = '';
-
-    _draftHasScripts = true;
-    _draftHasReferences = true;
-    _draftHasAssets = true;
-
-    _skillAnalysisSummary = [
-      '\u8f93\u5165\u610f\u56fe\uff1a$prompt',
-      '\u8bc6\u522b\u51fa\u7684\u6838\u5fc3\u804c\u8d23\uff1a',
-      ...responsibilities.map((String item) => '- $item'),
-    ].join('\n');
-
-    _refreshSkillPreview();
-
-    setState(() {
-      _creatingSkillDraft = false;
-    });
-  }
-
-  List<String> _inferResponsibilities(String prompt) {
-    final String lower = prompt.toLowerCase();
-    if (prompt.contains('\u5c0f\u8bf4') ||
-        prompt.contains('\u4f5c\u5bb6') ||
-        lower.contains('novel')) {
-      return <String>[
-        '\u5267\u60c5\u8bbe\u8ba1\uff08\u4e3b\u7ebf/\u652f\u7ebf/\u51b2\u7a81\uff09',
-        '\u7ae0\u8282\u7ed3\u6784\u8bbe\u8ba1\uff08\u5377/\u7ae0/\u8282\u594f\uff09',
-        '\u5199\u4f5c\u4efb\u52a1\u62c6\u89e3\uff08\u65e5\u8ba1\u5212\u4e0e\u91cc\u7a0b\u7891\uff09',
-        '\u4e16\u754c\u89c2\u4e0e\u5730\u56fe\u8bbe\u8ba1\uff08\u5730\u7406/\u52bf\u529b/\u89c4\u5219\uff09',
-        '\u4eba\u7269\u8bbe\u8ba1\uff08\u80cc\u666f/\u52a8\u673a/\u6210\u957f\u5f27\uff09',
-      ];
-    }
-
-    return <String>[
-      '\u9700\u6c42\u62c6\u89e3\u4e0e\u8f93\u51fa\u6807\u51c6\u5b9a\u4e49',
-      '\u5173\u952e\u5b50\u4efb\u52a1\u62c6\u5206\u4e0e\u4f18\u5148\u7ea7\u6392\u5e8f',
-      '\u4ea7\u51fa\u7269\u677f\u5f0f\u4e0e\u8d28\u91cf\u6821\u9a8c',
-    ];
-  }
-
   void _refreshSkillPreview() {
     final List<String> steps = _skillWorkflowController.text
         .split(RegExp(r'\r?\n'))
@@ -717,23 +685,73 @@ extension _HomeSkillsSection on _HomePageState {
     _skillPreviewMarkdown = body.toString().trimRight();
     _upsertDraftFile('SKILL.md', _skillPreviewMarkdown);
 
-    _draftFiles.removeWhere((_SkillDraftFile f) => f.path != 'SKILL.md');
-    if (_draftHasScripts) {
+    if (!_draftHasScripts) {
+      _draftFiles
+          .removeWhere((_SkillDraftFile f) => f.path.startsWith('scripts/'));
+    } else if (!_hasDraftFileUnderPrefix('scripts/')) {
       _upsertDraftFile(
         'scripts/workflow.md',
-        '# Scripts\n\n- TODO: add executable workflow script.',
+        '''
+<!--
+中文注释：
+- 文件用途：定义技能执行脚本流程与任务拆分方式。
+- 输入与约束：说明输入参数来源、格式约束、前置条件。
+- 输出与验收标准：说明输出结果格式、落盘路径、校验规则。
+- 关键步骤与失败回退：说明执行顺序、异常处理与降级方案。
+-->
+
+# 执行脚本说明
+
+1. 步骤一：待补充。
+2. 步骤二：待补充。
+3. 步骤三：待补充。
+''',
       );
     }
-    if (_draftHasReferences) {
+    if (!_draftHasReferences) {
+      _draftFiles
+          .removeWhere((_SkillDraftFile f) => f.path.startsWith('references/'));
+    } else if (!_hasDraftFileUnderPrefix('references/')) {
       _upsertDraftFile(
         'references/notes.md',
-        '# References\n\n- TODO: add domain references and constraints.',
+        '''
+<!--
+中文注释：
+- 文件用途：沉淀领域知识、规范约束、术语定义。
+- 输入与约束：记录信息来源、版本、可信度与适用范围。
+- 输出与验收标准：要求引用可追踪、可复核、可更新。
+- 关键步骤与失败回退：信息冲突时给出取舍规则与回退策略。
+-->
+
+# 参考资料与约束
+
+- 资料来源：待补充。
+- 关键约束：待补充。
+- 术语定义：待补充。
+''',
       );
     }
-    if (_draftHasAssets) {
+    if (!_draftHasAssets) {
+      _draftFiles
+          .removeWhere((_SkillDraftFile f) => f.path.startsWith('assets/'));
+    } else if (!_hasDraftFileUnderPrefix('assets/')) {
       _upsertDraftFile(
         'assets/template.md',
-        '# Assets\n\n- TODO: add reusable template assets.',
+        '''
+<!--
+中文注释：
+- 文件用途：存放可复用模板、提示词片段或标准输出样板。
+- 输入与约束：说明模板变量、默认值与可选参数。
+- 输出与验收标准：说明模板渲染后的结构与质量要求。
+- 关键步骤与失败回退：缺失变量时的默认行为与错误处理。
+-->
+
+# 模板资产
+
+- 模板名称：待补充。
+- 变量说明：待补充。
+- 示例输出：待补充。
+''',
       );
     }
 
@@ -755,6 +773,10 @@ extension _HomeSkillsSection on _HomePageState {
       return;
     }
     _draftFiles[index] = _draftFiles[index].copyWith(content: content);
+  }
+
+  bool _hasDraftFileUnderPrefix(String prefix) {
+    return _draftFiles.any((_SkillDraftFile file) => file.path.startsWith(prefix));
   }
 
   void _selectDraftFile(String path) {

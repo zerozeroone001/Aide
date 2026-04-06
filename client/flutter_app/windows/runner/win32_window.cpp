@@ -187,6 +187,21 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_GETMINMAXINFO: {
+      if (min_size_) {
+        auto* minmaxinfo = reinterpret_cast<MINMAXINFO*>(lparam);
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+        double scale_factor = dpi / 96.0;
+        minmaxinfo->ptMinTrackSize.x =
+            Scale(static_cast<int>(min_size_->width), scale_factor);
+        minmaxinfo->ptMinTrackSize.y =
+            Scale(static_cast<int>(min_size_->height), scale_factor);
+        return 0;
+      }
+      break;
+    }
+
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
@@ -261,6 +276,10 @@ HWND Win32Window::GetHandle() {
 
 void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
+}
+
+void Win32Window::SetMinSize(const Size& size) {
+  min_size_ = size;
 }
 
 bool Win32Window::OnCreate() {

@@ -123,6 +123,7 @@ mixin _HomeStateStore on State<HomePage> {
   _TokenUsageGranularity _tokenUsageGranularity = _TokenUsageGranularity.minute;
   bool _checkingModelHealth = false;
   int? _hoveredPieSliceIndex;
+  String? _hoveredModelCardKey;
   Uint8List? _settingsAvatarBytes;
   bool _savingSettings = false;
   bool _showCurrentPassword = false;
@@ -142,6 +143,13 @@ mixin _HomeStateStore on State<HomePage> {
   int _chatStreamNonce = 0;
   int _assistantStreamNonce = 0;
   HomeThemeStyle _currentTheme = homeThemeStyles.first;
+
+  void _setHoveredModelCardKey(String? key) {
+    if (_hoveredModelCardKey == key) {
+      return;
+    }
+    setState(() => _hoveredModelCardKey = key);
+  }
 
   List<_MockSession> get _sessions => _sessionItems;
 

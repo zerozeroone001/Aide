@@ -908,6 +908,160 @@ class _ModelChannel {
   }
 }
 
+class _ModelRouteCandidate {
+  const _ModelRouteCandidate({
+    required this.channel,
+    required this.model,
+    required this.apiKey,
+  });
+
+  final _ModelChannel channel;
+  final _ModelChannelModel model;
+  final String apiKey;
+}
+
+int _modelStatusPriority(_ModelMonitorStatus status) {
+  switch (status) {
+    case _ModelMonitorStatus.normal:
+      return 0;
+    case _ModelMonitorStatus.warning:
+      return 1;
+    case _ModelMonitorStatus.down:
+      return 2;
+  }
+}
+
+_ModelChannelModel? _findModelEntryInChannel(
+  _ModelChannel channel,
+  String targetModel,
+) {
+  final String normalizedModel = targetModel.trim();
+  if (normalizedModel.isEmpty) {
+    return null;
+  }
+  return channel.models.cast<_ModelChannelModel?>().firstWhere(
+        (_ModelChannelModel? item) =>
+            item != null && item.name.trim() == normalizedModel,
+        orElse: () => null,
+      );
+}
+
+int _compareModelRouteCandidate(
+  _ModelRouteCandidate a,
+  _ModelRouteCandidate b, {
+  required String preferredChannelId,
+}) {
+  final int statusDiff = _modelStatusPriority(a.model.status) -
+      _modelStatusPriority(b.model.status);
+  if (statusDiff != 0) return statusDiff;
+
+  final int latencyA = a.model.latencyMs ?? (1 << 30);
+  final int latencyB = b.model.latencyMs ?? (1 << 30);
+  if (latencyA != latencyB) return latencyA - latencyB;
+
+  final bool aPreferred =
+      preferredChannelId.isNotEmpty && a.channel.id == preferredChannelId;
+  final bool bPreferred =
+      preferredChannelId.isNotEmpty && b.channel.id == preferredChannelId;
+  if (aPreferred != bPreferred) {
+    return aPreferred ? -1 : 1;
+  }
+
+  return a.channel.id.compareTo(b.channel.id);
+}
+
+Future<List<_ModelRouteCandidate>> _buildModelRouteCandidates({
+  required List<_ModelChannel> channels,
+  required String model,
+  required Future<String?> Function(String channelId) readApiKey,
+  String preferredChannelId = '',
+}) async {
+  final String targetModel = model.trim();
+  if (targetModel.isEmpty) {
+    return const <_ModelRouteCandidate>[];
+  }
+
+  final List<_ModelRouteCandidate> candidates = <_ModelRouteCandidate>[];
+  for (final _ModelChannel channel in channels) {
+    final _ModelChannelModel? modelEntry =
+        _findModelEntryInChannel(channel, targetModel);
+    if (modelEntry == null) {
+      continue;
+    }
+
+    final String apiKey = (await readApiKey(channel.id) ?? '').trim();
+    if (apiKey.isEmpty) {
+      continue;
+    }
+
+    candidates.add(
+      _ModelRouteCandidate(
+        channel: channel,
+        model: modelEntry,
+        apiKey: apiKey,
+      ),
+    );
+  }
+
+  if (candidates.isEmpty) {
+    return const <_ModelRouteCandidate>[];
+  }
+
+  candidates.sort(
+    (_ModelRouteCandidate a, _ModelRouteCandidate b) =>
+        _compareModelRouteCandidate(
+      a,
+      b,
+      preferredChannelId: preferredChannelId.trim(),
+    ),
+  );
+
+  final List<_ModelRouteCandidate> healthy = candidates
+      .where((_ModelRouteCandidate item) =>
+          item.model.status != _ModelMonitorStatus.down)
+      .toList(growable: false);
+  if (healthy.isNotEmpty) {
+    return healthy;
+  }
+  return candidates;
+}
+
+bool _isChannelFailoverError(Object error) {
+  final String text = error.toString().toLowerCase();
+  if (text.contains('handshakeexception')) return true;
+  if (text.contains('service unavailable')) return true;
+  if (text.contains('connection terminated')) return true;
+  if (text.contains('connection reset')) return true;
+
+  if (error is! DioException) {
+    return false;
+  }
+
+  if (error.type == DioExceptionType.connectionTimeout ||
+      error.type == DioExceptionType.sendTimeout ||
+      error.type == DioExceptionType.receiveTimeout ||
+      error.type == DioExceptionType.connectionError ||
+      error.type == DioExceptionType.unknown) {
+    return true;
+  }
+
+  final int statusCode = error.response?.statusCode ?? 0;
+  if (statusCode == 401 ||
+      statusCode == 403 ||
+      statusCode == 408 ||
+      statusCode == 429 ||
+      statusCode >= 500) {
+    return true;
+  }
+
+  final String merged =
+      '${error.message ?? ''} ${error.error ?? ''}'.toLowerCase();
+  return merged.contains('handshakeexception') ||
+      merged.contains('connection terminated during handshake') ||
+      merged.contains('service unavailable') ||
+      merged.contains('timed out');
+}
+
 class _PieSlice {
   const _PieSlice({
     required this.label,

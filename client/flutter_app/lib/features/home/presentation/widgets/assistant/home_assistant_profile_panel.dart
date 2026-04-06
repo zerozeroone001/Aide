@@ -8,14 +8,12 @@ extension _HomeAssistantProfilePanel on _HomePageState {
         initialModel: _assistantModel,
       );
       if (fallback != null) {
-        _assistantChannelId = fallback.channelId;
+        _assistantChannelId = '';
         _assistantModel = fallback.model;
       }
     }
-    final _ModelChannelModel? selectedModelEntry = _channelModelBySelection(
-      _assistantChannelId,
-      _assistantModel,
-    );
+    final _ModelPickerOption? selectedModelEntry =
+        _assistantBestModelEntry(_assistantModel);
     final (String statusText, Color statusColor) = selectedModelEntry == null
         ? ('未测试', theme.textSub)
         : _modelHealthStyle(selectedModelEntry.status);
@@ -92,7 +90,7 @@ extension _HomeAssistantProfilePanel on _HomePageState {
                               Text(
                                 _assistantModel.trim().isEmpty
                                     ? '未选择模型'
-                                    : '${_channelName(_assistantChannelId)}  · $_assistantModel',
+                                    : '$_assistantModel（自动调度）',
                                 style: TextStyle(
                                   color: theme.textMain,
                                   fontSize: 13,
@@ -150,7 +148,7 @@ extension _HomeAssistantProfilePanel on _HomePageState {
                                   );
                                   if (selection == null || !mounted) return;
                                   setState(() {
-                                    _assistantChannelId = selection.channelId;
+                                    _assistantChannelId = '';
                                     _assistantModel = selection.model;
                                   });
                                 },
@@ -325,6 +323,15 @@ extension _HomeAssistantProfilePanel on _HomePageState {
             ),
         ],
       ),
+    );
+  }
+
+  _ModelPickerOption? _assistantBestModelEntry(String modelName) {
+    final String targetModel = modelName.trim();
+    if (targetModel.isEmpty) return null;
+    return _modelPickerOptionByModel(
+      targetModel,
+      preferredChannelId: _assistantChannelId,
     );
   }
 }

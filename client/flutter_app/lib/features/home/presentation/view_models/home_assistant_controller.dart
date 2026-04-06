@@ -27,13 +27,11 @@ mixin _HomeAssistantController
       _applyAssistantProfile(profile);
     }
 
-    final String normalizedChannel =
-        _normalizeAssistantChannel(_assistantChannelId);
-    _assistantChannelId = normalizedChannel;
-    _assistantModel = _assistantPreferredModelForChannel(
-      normalizedChannel,
-      _assistantModel,
-    );
+    _assistantChannelId = _normalizeAssistantChannel(_assistantChannelId);
+    _assistantModel = _normalizeAssistantModelChoice(_assistantModel);
+    if (_assistantModel.isEmpty) {
+      _assistantModel = _currentAiConfig.model.trim();
+    }
 
     final List<_SessionMessage>? restoredMessages = await messagesFuture;
     if (restoredMessages != null) {
@@ -233,19 +231,6 @@ mixin _HomeAssistantController
     return _modelChannels.first.id;
   }
 
-  List<String> _assistantModelsForChannel(String channelId) {
-    if (channelId.trim().isEmpty) return <String>[];
-    final _ModelChannel? channel = _assistantChannelById(channelId);
-    if (channel == null) return <String>[];
-
-    final List<_ModelChannelModel> orderedModels =
-        _assistantOrderedModelEntriesForChannel(channelId);
-    return orderedModels
-        .map((_ModelChannelModel item) => item.name)
-        .where((String name) => name.isNotEmpty)
-        .toList(growable: false);
-  }
-
   _ModelChannel? _assistantChannelById(String channelId) {
     if (channelId.trim().isEmpty) return null;
     return _modelChannels.cast<_ModelChannel?>().firstWhere(
@@ -312,57 +297,47 @@ mixin _HomeAssistantController
     }
   }
 
-  String _assistantPreferredModelForChannel(
-    String channelId,
-    String currentModel,
-  ) {
-    final _ModelChannel? channel = _assistantChannelById(channelId);
-    if (channel == null) {
-      return currentModel.trim();
+  String _normalizeAssistantModelChoice(String rawModel) {
+    final String selected = rawModel.trim();
+    if (_modelChannels.isEmpty) {
+      return selected;
+    }
+    if (selected.isNotEmpty) {
+      for (final _ModelChannel channel in _modelChannels) {
+        final bool exists = channel.models.any(
+          (_ModelChannelModel item) => item.name.trim() == selected,
+        );
+        if (exists) {
+          return selected;
+        }
+      }
     }
 
-    final List<_ModelChannelModel> candidates = channel.models
-        .where((_ModelChannelModel item) => item.name.trim().isNotEmpty)
-        .toList(growable: false);
-    if (candidates.isEmpty) return '';
-
-    final String preferred = currentModel.trim();
-    final _ModelChannelModel? selected =
-        candidates.cast<_ModelChannelModel?>().firstWhere(
-              (_ModelChannelModel? item) =>
-                  item != null && item.name.trim() == preferred,
-              orElse: () => null,
-            );
-
-    if (selected != null && selected.status != _ModelMonitorStatus.down) {
-      return selected.name.trim();
+    String bestModel = '';
+    int bestStatus = 1 << 30;
+    int bestLatency = 1 << 30;
+    for (final _ModelChannel channel in _modelChannels) {
+      for (final _ModelChannelModel item in channel.models) {
+        final String name = item.name.trim();
+        if (name.isEmpty) continue;
+        final int status = _modelStatusPriority(item.status);
+        final int latency = item.latencyMs ?? (1 << 30);
+        final bool better = status < bestStatus ||
+            (status == bestStatus &&
+                (latency < bestLatency ||
+                    (latency == bestLatency &&
+                        (bestModel.isEmpty || name.compareTo(bestModel) < 0))));
+        if (better) {
+          bestStatus = status;
+          bestLatency = latency;
+          bestModel = name;
+        }
+      }
     }
-
-    final _ModelChannelModel? normal =
-        candidates.cast<_ModelChannelModel?>().firstWhere(
-              (_ModelChannelModel? item) =>
-                  item != null && item.status == _ModelMonitorStatus.normal,
-              orElse: () => null,
-            );
-    if (normal != null) {
-      return normal.name.trim();
+    if (bestModel.isNotEmpty) {
+      return bestModel;
     }
-
-    final _ModelChannelModel? warning =
-        candidates.cast<_ModelChannelModel?>().firstWhere(
-              (_ModelChannelModel? item) =>
-                  item != null && item.status == _ModelMonitorStatus.warning,
-              orElse: () => null,
-            );
-    if (warning != null) {
-      return warning.name.trim();
-    }
-
-    if (selected != null) {
-      return selected.name.trim();
-    }
-
-    return candidates.first.name.trim();
+    return selected;
   }
 
   Future<void> _persistAssistantProfile() async {
@@ -503,17 +478,14 @@ mixin _HomeAssistantController
     await _persistAssistantMessages();
     _assistantScrollToBottom();
 
-    final String normalizedChannel =
+    final String preferredChannelId =
         _normalizeAssistantChannel(_assistantChannelId);
-    String selectedModel = _assistantPreferredModelForChannel(
-      normalizedChannel,
-      _assistantModel,
-    );
+    String selectedModel = _normalizeAssistantModelChoice(_assistantModel);
     if (selectedModel.isEmpty) {
       selectedModel = _currentAiConfig.model.trim();
     }
 
-    _assistantChannelId = normalizedChannel;
+    _assistantChannelId = preferredChannelId;
     _assistantModel = selectedModel;
 
     try {
@@ -594,13 +566,13 @@ Output requirements:
 
         final List<_AssistantModelAttempt> attempts =
             await _assistantBuildModelAttempts(
-          preferredChannelId: normalizedChannel,
+          preferredChannelId: preferredChannelId,
           preferredModel: selectedModel,
         );
 
         if (attempts.isEmpty) {
           final _ModelChannel? channel =
-              _assistantChannelById(normalizedChannel);
+              _assistantChannelById(preferredChannelId);
           final String? channelApiKey = channel == null
               ? null
               : await _readAssistantModelChannelApiKey(channel.id);
@@ -670,7 +642,7 @@ Output requirements:
           } catch (error) {
             lastError = error;
             final bool canTryNext =
-                _isHandshakeError(error) && i < attempts.length - 1;
+                _isChannelFailoverError(error) && i < attempts.length - 1;
             if (!canTryNext) {
               rethrow;
             }
@@ -814,6 +786,38 @@ Output requirements:
     required String preferredModel,
   }) async {
     final List<_AssistantModelAttempt> attempts = <_AssistantModelAttempt>[];
+    final String normalizedModel = preferredModel.trim();
+
+    if (normalizedModel.isNotEmpty) {
+      final List<_ModelRouteCandidate> routed =
+          await _buildModelRouteCandidates(
+        channels: _modelChannels,
+        model: normalizedModel,
+        readApiKey: _readAssistantModelChannelApiKey,
+        preferredChannelId: preferredChannelId,
+      );
+
+      for (final _ModelRouteCandidate candidate in routed) {
+        attempts.add(
+          _AssistantModelAttempt(
+            channel: candidate.channel,
+            model: normalizedModel,
+            apiKey: candidate.apiKey,
+            config: AiProviderConfig(
+              type:
+                  _assistantProviderTypeForChannelType(candidate.channel.type),
+              baseUrl: candidate.channel.apiBaseUrl,
+              model: normalizedModel,
+              enabled: true,
+            ),
+          ),
+        );
+      }
+      if (attempts.isNotEmpty) {
+        return attempts;
+      }
+    }
+
     final List<_ModelChannel> orderedChannels = <_ModelChannel>[
       ..._modelChannels
           .where((_ModelChannel item) => item.id == preferredChannelId),
@@ -831,7 +835,7 @@ Output requirements:
       final List<_ModelChannelModel> orderedModels =
           _assistantOrderedModelEntriesForChannel(
         channel.id,
-        preferredModel: channel.id == preferredChannelId ? preferredModel : '',
+        preferredModel: channel.id == preferredChannelId ? normalizedModel : '',
       );
       if (orderedModels.isEmpty) continue;
 

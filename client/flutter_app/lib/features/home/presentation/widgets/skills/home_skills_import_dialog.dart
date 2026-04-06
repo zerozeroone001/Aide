@@ -12,6 +12,10 @@ extension _HomeSkillsImportDialog on _HomePageState {
         bool importing = false;
         return StatefulBuilder(
           builder: (BuildContext context, StateSetter setDialogState) {
+            final Size viewport = MediaQuery.sizeOf(context);
+            final double dialogWidth =
+                (viewport.width - 32).clamp(320.0, 560.0).toDouble();
+            final double dialogMaxHeight = viewport.height * 0.86;
             return AlertDialog(
               backgroundColor: theme.popupBg,
               shape: RoundedRectangleBorder(
@@ -23,9 +27,12 @@ extension _HomeSkillsImportDialog on _HomePageState {
                 style: TextStyle(color: theme.textMain),
               ),
               content: SizedBox(
-                width: 560,
-                child: SingleChildScrollView(
-                  child: _buildSkillPreview(theme, preview),
+                width: dialogWidth,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: dialogMaxHeight),
+                  child: SingleChildScrollView(
+                    child: _buildSkillPreview(theme, preview),
+                  ),
                 ),
               ),
               actions: <Widget>[
@@ -60,6 +67,9 @@ extension _HomeSkillsImportDialog on _HomePageState {
                               _skillDraftSource = _SkillSource.imported;
                               _skillTabIndex = 0;
                             });
+                            if (!dialogContext.mounted) {
+                              return;
+                            }
                             if (Navigator.of(dialogContext).canPop()) {
                               Navigator.of(dialogContext).pop();
                             }

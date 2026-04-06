@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
@@ -49,7 +49,7 @@ class AnthropicAdapter implements AiProviderAdapter {
       endpoint,
       data: <String, dynamic>{
         'model': request.model,
-        'max_tokens': 1024,
+        'max_tokens': request.maxTokens ?? 1024,
         'messages': messages,
         'stream': true,
         if (request.temperature != null) 'temperature': request.temperature,
@@ -98,8 +98,9 @@ class AnthropicAdapter implements AiProviderAdapter {
       final String type = data['type']?.toString() ?? '';
       if (type == 'error') {
         final String message = Map<String, dynamic>.from(
-          data['error'] as Map? ?? <String, dynamic>{},
-        )['message']?.toString() ??
+              data['error'] as Map? ?? <String, dynamic>{},
+            )['message']
+                ?.toString() ??
             'stream error';
         throw StateError(message);
       }
@@ -166,8 +167,8 @@ class AnthropicAdapter implements AiProviderAdapter {
     final String type = data['type']?.toString() ?? '';
 
     if (type == 'content_block_delta') {
-      final Map<String, dynamic> delta =
-          Map<String, dynamic>.from(data['delta'] as Map? ?? <String, dynamic>{});
+      final Map<String, dynamic> delta = Map<String, dynamic>.from(
+          data['delta'] as Map? ?? <String, dynamic>{});
       if (delta['type']?.toString() == 'text_delta') {
         return delta['text']?.toString() ?? '';
       }

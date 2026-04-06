@@ -3,7 +3,9 @@
     "allow": [
       "Bash(claude:*)",
       "Bash(command:*)",
-      "Bash(flutter:*)"
+      "Bash(flutter:*)",
+      "Bash(dart format:*)",
+      "mcp__ide__getDiagnostics"
     ]
   }
 }
